@@ -1,5 +1,7 @@
 # Inpact tournées
 
+> **Service en ligne (SaaS)** : site vitrine, espace bureau et appli chauffeur dans `app/`, base Supabase dans `supabase/`. Voir [docs/SAAS.md](docs/SAAS.md).
+
 Ce projet transforme des fiches de rotation de bacs PAV (points d'apport volontaire), en PDF ou en photo, en une tournée de camion optimisée. Le camion part du dépôt et y revient, sans allers-retours inutiles.
 
 ## Utilisation depuis le téléphone (skill Claude)

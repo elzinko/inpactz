@@ -1,0 +1,122 @@
+// Parcours complet dans Chromium, base simulée (fake-supabase.js) :
+//   node tests/e2e/parcours.cjs   (sert app/ sur le port 8765, captures dans $SORTIE)
+const { chromium } = require("playwright");
+const http = require("http"), fs = require("fs"), path = require("path");
+const RACINE = path.join(__dirname, "../../app"), SORTIE = process.env.SORTIE || "/tmp/claude-0/shots";
+const XLSX = require(process.env.XLSX_JS || path.join(RACINE, "vendor/xlsx/xlsx.full.min.js"));
+fs.mkdirSync(SORTIE, { recursive: true });
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
+const srv = http.createServer((q, r) => {
+  let p = decodeURIComponent(new URL(q.url, "http://x").pathname); if (p.endsWith("/")) p += "index.html";
+  const f = path.join(RACINE, p); if (!f.startsWith(RACINE) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
+}).listen(8765);
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+const COORDS = { champagne: [48.3985, 2.7975], "mammès": [48.3846, 2.8152], moret: [48.3725, 2.817], montereau: [48.385, 2.95], paroisse: [48.387, 2.902], sablons: [48.372, 2.938], fontainebleau: [48.41, 2.70] };
+const erreurs = [];
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
+  await ctx.route("**/vendor/supabase/supabase.js", (r) => r.fulfill({ path: path.join(__dirname, "fake-supabase.js"), contentType: "text/javascript" }));
+  await ctx.route("**/lib/config.js", (r) => r.fulfill({ body: fs.readFileSync(path.join(RACINE, "lib/config.js"), "utf8").replace('supabaseUrl:""', 'supabaseUrl:"https://faux.supabase.co"'), contentType: "text/javascript" }));
+  await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ body: PNG, contentType: "image/png" }));
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await ctx.route(/geopf\.fr|api-adresse/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get("q").toLowerCase();
+    const k = Object.keys(COORDS).find((x) => q.includes(x));
+    const feats = k ? [{ geometry: { coordinates: [COORDS[k][1], COORDS[k][0]] }, properties: { label: q, score: 0.9 } }] : [];
+    r.fulfill({ body: JSON.stringify({ features: feats }), contentType: "application/json" });
+  });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => erreurs.push("admin pageerror " + e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/favicon|fonts|404|ERR_FAILED/.test(m.text())) erreurs.push("admin console " + m.text()); });
+  const shot = (n) => page.screenshot({ path: `${SORTIE}/${n}.png` });
+  const clic = (s) => page.click(s);
+
+  await page.goto("http://localhost:8765/admin/");
+  await page.waitForSelector(".pday");
+  await shot("01-planning-vide");
+  // Équipe
+  await clic('.side [data-nav="chauffeurs"]');
+  await clic('[data-act="newCh"]'); await page.fill("#c-nom", "Karim"); await page.fill("#c-code", "1234"); await clic('[data-act="saveCh"]');
+  await page.waitForSelector("tr[data-ch]");
+  await clic('[data-act="newEq"]'); await page.fill("#e-nom", "Mehdi"); await clic('[data-act="saveEq"]');
+  await page.waitForSelector("tr[data-eq]");
+  // Déchetterie
+  await clic('.side [data-nav="dech"]'); await clic('[data-act="newDech"]');
+  await page.fill("#d-nom", "Déchetterie de Montereau"); await page.fill("#d-adr", "Rue des Sablons"); await page.fill("#d-cp", "77130"); await page.fill("#d-ville", "Sablons");
+  await clic('[data-act="saveDech"]'); await page.waitForSelector("tr[data-dech]");
+  // Import Excel
+  const ws = XLSX.utils.aoa_to_sheet([["NOM", "Prénom", "Tél portable", "Adresse", "CP", "Ville", "Commentaire"],
+    ["Martin", "Claire", "06 00 00 00 01", "12 rue Grande", "77430", "Champagne-sur-Seine", "Digicode 4512B"],
+    ["Dubois", "Marc", "0600000002", "3 quai de Seine", "77670", "Saint-Mammès", ""],
+    ["Lefèvre", "Nadia", "06 00 00 00 03", "8 allée des Tilleuls", "77250", "Moret-Loing-et-Orvanne", "Bâtiment B"],
+    ["Bernard", "Louis", "06 00 00 00 08", "30 rue du Collège", "77130", "Montereau-Fault-Yonne", "3e étage"]]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Clients");
+  fs.writeFileSync(path.join(SORTIE, "clients.xlsx"), XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+  await clic('.side [data-nav="import"]');
+  await page.setInputFiles("#xlIn", path.join(SORTIE, "clients.xlsx"));
+  await page.waitForSelector("text=Import Excel"); await shot("02-import-excel");
+  await clic('[data-act="impXls"]');
+  await page.waitForSelector("text=Adresses placées", { timeout: 20000 });
+  await shot("03-fiches");
+  await clic("tr[data-row]"); await page.waitForSelector(".panel"); await page.waitForTimeout(300); await shot("04-fiche"); await clic('.ph [data-act="closePanel"]');
+  // Photo d'une fiche : image générée puis lue par l'OCR.
+  const img = await ctx.newPage(); await img.setViewportSize({ width: 900, height: 600 });
+  await img.setContent(`<body style="margin:40px;font:28px Arial;background:#fff;color:#111"><h2>FICHE CLIENT</h2><p>Nom : GARNIER &nbsp; Prénom : Sophie</p><p>5 rue de la Mairie</p><p>77300 Fontainebleau</p><p>Tél : 06 11 22 33 44</p><p>Infos : portail vert</p></body>`);
+  await img.screenshot({ path: path.join(SORTIE, "fiche-photo.png") }); await img.close();
+  await clic('.side [data-nav="import"]');
+  await page.setInputFiles("#phIn", path.join(SORTIE, "fiche-photo.png"));
+  await page.waitForSelector(".panel #p-nom", { timeout: 120000 });
+  const lu = await page.evaluate(() => ({ nom: $("#p-nom").value, prenom: $("#p-prenom").value, tel: $("#p-tel").value, adr: $("#p-adr").value, cp: $("#p-cp").value, ville: $("#p-ville").value }));
+  console.log("OCR :", JSON.stringify(lu));
+  await shot("09-fiche-photo");
+  await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
+  // Tournée
+  await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]');
+  const picks = await page.$$eval("[data-pick]", (xs) => xs.map((x) => x.dataset.pick));
+  for (const id of picks.slice(0, 4)) { await page.check(`[data-pick="${id}"]`); await page.waitForTimeout(60); }
+  await page.waitForFunction(() => S.td && !S.td.calc && (S.td.ord || []).length === 4, null, { timeout: 90000 });
+  const auj = await page.evaluate(() => dateLocale());
+  await page.fill("#td-date", auj); await page.dispatchEvent("#td-date", "change");
+  await page.selectOption("#td-cam", await page.$eval("#td-cam option:nth-child(2)", (o) => o.value));
+  await page.selectOption("#td-eq0", await page.$eval("#td-eq0 option:nth-child(2)", (o) => o.value));
+  await page.waitForTimeout(500); await shot("05-tournee-editeur");
+  const info = await page.evaluate(() => ({ ord: S.td.ord, routier: (S.td.trace || []).filter((l) => l.route).length, legs: (S.td.trace || []).length, alerte: S.td.alerte || "" }));
+  console.log("Tournée :", JSON.stringify(info));
+  await clic('[data-act="saveTour"][data-s="1"]');
+  await page.waitForSelector("text=Tournée envoyée", { timeout: 60000 });
+  await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
+  await page.waitForTimeout(400); await shot("06-planning-jour");
+  await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise"); await page.waitForTimeout(300); await shot("07-compte");
+
+  // Chauffeur (téléphone)
+  const tel = await ctx.newPage(); await tel.setViewportSize({ width: 390, height: 844 });
+  tel.on("pageerror", (e) => erreurs.push("chauffeur pageerror " + e.message));
+  tel.on("console", (m) => { if (m.type() === "error" && !/favicon|fonts|404|ERR_FAILED/.test(m.text())) erreurs.push("chauffeur console " + m.text()); });
+  await tel.goto("http://localhost:8765/chauffeur/");
+  await tel.fill("#ent", "inpact"); await tel.click('[data-act="ent"]');
+  await tel.waitForSelector('[data-act="pick"]'); await tel.click('[data-act="pick"]'); await tel.fill("#pin", "1234");
+  await tel.screenshot({ path: `${SORTIE}/10-chauffeur-connexion.png` });
+  await tel.click('[data-act="login"]');
+  await tel.waitForSelector(".tc"); await tel.screenshot({ path: `${SORTIE}/11-chauffeur-tournees.png` });
+  await tel.click(".tc"); await tel.waitForSelector(".stepcard"); await tel.waitForTimeout(600);
+  await tel.screenshot({ path: `${SORTIE}/12-chauffeur-etape.png` });
+  await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
+  await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
+  await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
+  await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
+  await tel.keyboard.press("Escape"); await tel.waitForTimeout(1200);
+  // Retour au bureau : l'avancement remonte.
+  await page.reload(); await page.waitForSelector(".pday");
+  await clic('.side [data-nav="tournees"]'); await page.waitForSelector("text=En cours");
+  await shot("08-tournees-en-cours");
+  // Vitrine et connexion
+  const v = await ctx.newPage(); v.on("pageerror", (e) => erreurs.push("vitrine " + e.message));
+  await v.goto("http://localhost:8765/"); await v.screenshot({ path: `${SORTIE}/20-vitrine.png`, fullPage: true });
+  await v.setViewportSize({ width: 390, height: 844 }); await v.reload(); await v.screenshot({ path: `${SORTIE}/21-vitrine-mobile.png` });
+  await v.goto("http://localhost:8765/connexion.html?o=inscription"); await v.screenshot({ path: `${SORTIE}/22-inscription.png` });
+  await b.close(); srv.close();
+  console.log(erreurs.length ? "ERREURS :\n" + erreurs.join("\n") : "parcours : OK (aucune erreur JavaScript)");
+  process.exit(erreurs.length ? 1 : 0);
+})().catch((e) => { console.error("ÉCHEC", e.message, "\n" + erreurs.join("\n")); srv.close(); process.exit(1); });

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Administration · Tournée PAV</title>
+<meta name="theme-color" content="#0f6b4f">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/admin/manifest.webmanifest">
+<link rel="icon" href="/icone.svg">
+<link rel="apple-touch-icon" href="/icone-180.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/lib/commun.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<div class="shell">
+ <aside class="side"><p class="brand">Tournée PAV<small id="entNom">Administration</small></p><nav class="nav" id="sideNav"></nav><div class="foot">Espace bureau. Les chauffeurs utilisent leur propre appli.</div></aside>
+ <div>
+  <div class="mtop"><div class="between"><p class="brand">Tournée PAV<small id="entNom2">Administration</small></p><button class="btn ghost sm" data-nav="compte" aria-label="Compte">⚙</button></div></div>
+  <main id="main"></main>
+ </div>
+</div>
+<nav class="tabs nav" id="tabNav"></nav>
+<div id="layer"></div>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/vendor/supabase/supabase.js"></script>
+<script src="/lib/config.js"></script>
+<script src="/lib/commun.js"></script>
+<script src="/lib/bdd.js"></script>
+<script src="/lib/lecture.js"></script>
+<script src="/lib/facturation.js"></script>
+<script src="/admin/admin.js"></script>
+<script src="/admin/compte.js"></script>
+</body>
+</html>

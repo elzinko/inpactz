@@ -1,0 +1,60 @@
+# Tournée PAV en SaaS
+
+Service web multi-entreprises, sans appli native : un site vitrine, un espace bureau et une appli chauffeur, installables sur le téléphone (PWA).
+
+| Adresse | Rôle |
+|---|---|
+| `/` | Site vitrine, offre à 9,90 € par mois |
+| `/connexion.html` | Connexion, création de compte, mot de passe oublié (bureau) |
+| `/admin/` | Espace bureau : planning, tournées, fiches, import, équipe et camions, déchetteries, compte |
+| `/chauffeur/` | Appli chauffeur : code entreprise, nom, code à 4 chiffres, ses tournées seulement |
+| `/outil.html` | Ancien outil autonome (une tournée, sans compte), gardé tel quel |
+
+## Briques (toutes open source, aucune clé API payante)
+
+| Besoin | Outil |
+|---|---|
+| Comptes, base de données, règles d'accès | [Supabase](https://supabase.com) (Postgres + Auth), clé publique uniquement dans le navigateur |
+| Ordre de passage | moteur Rust `vrp-pragmatic` compilé en WebAssembly (`app/pkg`), sur l'appareil |
+| Distances et tracés routiers | [Valhalla](https://valhalla.github.io/valhalla/) (OpenStreetMap), gabarit du camion |
+| Carte | [Leaflet](https://leafletjs.com) + fond OpenStreetMap |
+| Adresses → GPS | Base Adresse Nationale |
+| Photos et PDF | Tesseract.js et pdf.js, sur l'appareil |
+| Excel | SheetJS (`xlsx`) |
+
+Fin de tournée à la déchetterie : le solveur résout un circuit fermé dont le coût du retour au dépôt depuis un client passe par la déchetterie, ce qui donne le meilleur trajet dépôt → clients → déchetterie → dépôt (`app/lib/optimise.js`).
+
+## Sécurité
+
+- Chaque table porte `entreprise_id`. Les règles RLS ne laissent un administrateur lire que son entreprise, et écrire seulement si l'accès est actif (essai, abonnement ou accès offert).
+- Les chauffeurs n'ont pas de compte Supabase. Ils passent par les fonctions `chauffeur_*` (jeton de session haché en base, blocage 15 min après 5 codes faux), qui ne renvoient ni les notes internes ni les e-mails des clients.
+- L'abonnement n'est modifiable que par le serveur (fonction `activer_abonnement`, clé service).
+
+## Mise en route
+
+1. Appliquer `supabase/migrations/*.sql` dans l'ordre.
+2. Dans Supabase, Authentication → URL Configuration : *Site URL* = l'adresse du site (ex. `https://inpactz.vercel.app`), et ajouter `https://inpactz.vercel.app/**` aux *Redirect URLs* (liens de confirmation et de mot de passe oublié).
+3. Renseigner `supabaseUrl` et `supabaseCle` (clé *publishable* ou *anon*) dans `app/lib/config.js`.
+4. Déployer `app/` (Vercel : `scripts/deploy-vercel.sh --prod`).
+
+Accès offert In'pact : la migration `0002_inpact.sql` crée l'entreprise In'pact (offre « offert », camions R1, R2, R3, IVECO). Le code d'accès à usage unique qui rattache le compte de la personne d'In'pact est créé directement en base (table `codes_acces`), jamais dans le dépôt. Après création du compte, choisir « J'ai un code d'accès ».
+
+## Paiement : Stripe
+
+Choix de Thomas : Stripe Billing (carte et prélèvement SEPA). L'appli ne dépend pas de Stripe pour autant : `app/lib/facturation.js` ouvre une page de paiement hébergée en y passant l'identifiant de l'entreprise, avec des adaptateurs Stripe, Paddle, Polar ou générique. Tant que `CONFIG.paiement.lienAbonnement` est vide, le bouton « S'abonner » affiche que le paiement en ligne arrive bientôt.
+
+Pour l'activer :
+1. Dans Stripe : produit « Tournée PAV », prix récurrent 9,90 € par mois, puis un **Payment Link** pour ce prix (moyens de paiement : carte, prélèvement SEPA). Activer le **portail client**.
+2. Dans `app/lib/config.js` : `paiement.lienAbonnement` = l'adresse du Payment Link, `paiement.lienGestion` = l'adresse de connexion au portail client.
+3. Déployer le webhook `supabase/functions/stripe-webhook` (secrets `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`), et l'ajouter dans Stripe avec les événements `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+
+Le Payment Link reçoit `client_reference_id` = l'entreprise ; le webhook le recopie dans les métadonnées de l'abonnement Stripe puis appelle `activer_abonnement` (clé service). Abonnement actif → accès ouvert ; impayé → données en lecture seule ; résilié → accès jusqu'à la fin de la période payée.
+
+## Tests
+
+```bash
+node tests/test_optimise.mjs          # ordre de passage, fin à la déchetterie
+node tests/test_lecture.cjs           # lecture des fiches et import Excel
+tests/sql/run.sh                      # migrations et règles d'accès sur un Postgres local
+node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur dans Chromium (base simulée)
+```

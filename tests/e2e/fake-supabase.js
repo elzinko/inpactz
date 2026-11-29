@@ -1,0 +1,84 @@
+/* Faux client Supabase pour tester l'interface sans base : données en localStorage,
+   partagées entre l'appli admin et l'appli chauffeur (même origine). */
+(function () {
+  const K = "fake-db";
+  const lire = () => JSON.parse(localStorage.getItem(K) || "null") || graine();
+  const ecrire = (db) => localStorage.setItem(K, JSON.stringify(db));
+  function graine() {
+    const e = "e-1";
+    const db = {
+      entreprises: [{ id: e, nom: "In'pact", code: "INPACT", depot_adresse: "Vernou-la-Celle-sur-Seine", depot_lat: 48.3868, depot_lon: 2.8395, vehicule: null }],
+      abonnements: [{ entreprise_id: e, offre: "offert", statut: "actif" }],
+      membres: [{ entreprise_id: e, user_id: "u-1" }],
+      fiches: [], chauffeurs: [], equipiers: [], camions: ["R1", "R2", "R3", "IVECO"].map((n, i) => ({ id: "k" + i, entreprise_id: e, nom: n, descr: "", immat: "" })),
+      dechetteries: [], tournees: [], sessions: [],
+    };
+    ecrire(db);
+    return db;
+  }
+  const ok = (data) => Promise.resolve({ data, error: null });
+  class Q {
+    constructor(t) { this.t = t; this.f = []; this.op = "select"; }
+    select() { return this; }
+    eq(k, v) { this.f.push((r) => r[k] === v); return this; }
+    in(k, vs) { this.f.push((r) => vs.includes(r[k])); return this; }
+    order() { return this; }
+    upsert(rows) { this.op = "upsert"; this.rows = [].concat(rows); return this; }
+    delete() { this.op = "delete"; return this; }
+    update(ch) { this.op = "update"; this.ch = ch; return this; }
+    then(res, rej) {
+      const db = lire(); const tab = db[this.t] || (db[this.t] = []);
+      let out = null;
+      if (this.op === "select") out = tab.filter((r) => this.f.every((f) => f(r)));
+      if (this.op === "upsert") this.rows.forEach((r) => { const i = tab.findIndex((x) => x.id === r.id); if (i >= 0) tab[i] = { ...tab[i], ...r }; else tab.push({ cree: new Date().toISOString(), ...r }); });
+      if (this.op === "delete") {
+        const del = tab.filter((r) => this.f.every((f) => f(r))).map((r) => r.id);
+        db[this.t] = tab.filter((r) => !del.includes(r.id));
+        if (this.t === "fiches") db.tournees.forEach((t) => { t.arrets = t.arrets.filter((a) => !del.includes(a)); });
+      }
+      if (this.op === "update") tab.filter((r) => this.f.every((f) => f(r))).forEach((r) => Object.assign(r, this.ch));
+      ecrire(db);
+      return ok(out).then(res, rej);
+    }
+  }
+  const visible = (t) => t.date && (t.envoyee || t.prog);
+  const rpc = {
+    mon_compte() { const db = lire(), e = db.entreprises[0]; return { entreprise: e, role: "proprietaire", abonnement: db.abonnements[0], acces: true, membres: 1 }; },
+    inviter_admin() { return "INV-TEST1234"; },
+    chauffeur_noms({ p_code }) { const db = lire(); return p_code === "INPACT" ? db.chauffeurs.map((c) => ({ id: c.id, nom: c.nom })) : []; },
+    chauffeur_connexion({ p_chauffeur, p_code }) { const db = lire(), c = db.chauffeurs.find((x) => x.id === p_chauffeur); if (!c || c.code !== p_code) return null; const j = "j-" + c.id; db.sessions.push({ j, c: c.id }); ecrire(db); return j; },
+    chauffeur_deconnexion() { return null; },
+    chauffeur_tournees({ p_jeton }) {
+      const db = lire(), s = db.sessions.find((x) => x.j === p_jeton); if (!s) throw new Error("Session expirée");
+      const c = db.chauffeurs.find((x) => x.id === s.c), e = db.entreprises[0];
+      return {
+        chauffeur: { id: c.id, nom: c.nom }, entreprise: { nom: e.nom, depot: { adr: e.depot_adresse, lat: e.depot_lat, lon: e.depot_lon } },
+        tournees: db.tournees.filter((t) => t.chauffeur_id === c.id && visible(t)).map((t) => ({
+          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace,
+          camion: (db.camions.find((k) => k.id === t.camion_id) || null) && { nom: db.camions.find((k) => k.id === t.camion_id).nom, descr: "" },
+          equipiers: (t.equipiers || []).map((id) => (db.equipiers.find((q) => q.id === id) || {}).nom),
+          dech: db.dechetteries.find((d) => d.id === t.dechetterie_id) || null,
+          arrets: t.arrets.map((id) => db.fiches.find((f) => f.id === id)).filter(Boolean).map(({ notes, email, ...f }) => f),
+        })),
+      };
+    },
+    chauffeur_marquer({ p_jeton, p_tournee, p_arret, p_valeur, p_etape }) {
+      const db = lire(), t = db.tournees.find((x) => x.id === p_tournee); t.statuts = t.statuts || {};
+      if (p_arret) { if (p_valeur) t.statuts[p_arret] = p_valeur; else delete t.statuts[p_arret]; }
+      if (p_etape != null) t.etape = p_etape; ecrire(db); return t.statuts;
+    },
+  };
+  window.supabase = {
+    createClient() {
+      return {
+        auth: {
+          getSession: () => ok({ session: { user: { email: "bureau@exemple.fr" } } }),
+          signOut: () => ok(null), onAuthStateChange() {},
+          signInWithPassword: () => ok({}), signUp: () => ok({ session: null }),
+        },
+        from: (t) => new Q(t),
+        rpc: (n, a) => { try { return ok(rpc[n](a || {})); } catch (e) { return Promise.resolve({ data: null, error: { message: e.message } }); } },
+      };
+    },
+  };
+})();

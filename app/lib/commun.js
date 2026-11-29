@@ -1,0 +1,140 @@
+/* ===== composants et données partagés (chauffeur + admin) ===== */
+const sv=(d,w=2)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I={
+ doc:sv('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
+ route:sv('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/>'),
+ users:sv('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+ upload:sv('<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'),
+ search:sv('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+ pen:sv('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+ cam:sv('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
+ xls:sv('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>'),
+ phone:sv('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
+ nav:sv('<path d="m3 11 19-9-9 19-2-8-8-2z"/>'),
+ check:sv('<path d="M20 6 9 17l-5-5"/>',2.6),
+ x:sv('<path d="M18 6 6 18M6 6l12 12"/>',2.6),
+ prev:sv('<path d="M15 18l-6-6 6-6"/>',2.6),
+ next:sv('<path d="M9 18l6-6-6-6"/>',2.6),
+ plus:sv('<path d="M12 5v14M5 12h14"/>',2.5),
+ trash:sv('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'),
+ copy:sv('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+ out:sv('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
+ sort:sv('<path d="M7 15l5 5 5-5M7 9l5-5 5 5"/>'),
+ down:sv('<path d="M7 10l5 5 5-5"/>'),
+ up:sv('<path d="M7 14l5-5 5 5"/>'),
+ cal:sv('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+ warn:sv('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'),
+ clock:sv('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+ truck:sv('<path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'),
+ bin:sv('<path d="M3 7h18M6 7l1 13h10l1-13M9 7V4h6v3"/><path d="M10 11v6M14 11v6"/>')
+};
+
+
+/* ===== données (chargées depuis la base, voir bdd.js) ===== */
+let DEPOT={lat:null,lon:null,adr:""};
+let F=[],CH=[],EQ=[],CAM=[],DECH=[],TOURS=[];
+const pad2=n=>String(n).padStart(2,"0");
+const dateLocale=(d=new Date())=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+let TODAY=dateLocale();
+const uid=()=>crypto.randomUUID();
+
+const D=id=>DECH.find(d=>d.id===id);
+const dechStop=id=>{const d=D(id);return d&&{...d,id:"D:"+id,isDech:true,prenom:"",email:"",infos:[d.horaires,d.infos].filter(Boolean).join(". ")}};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const G=id=>typeof id==="string"&&id.startsWith("D:")?dechStop(id.slice(2)):F.find(f=>f.id===id);
+const nb=n=>(+n||0).toLocaleString("fr-FR",{maximumFractionDigits:1});
+const fdur=m=>{m=Math.round(m);const h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,"0")}`:`${m} min`};
+const fdate=d=>!d?"Non planifiée":new Date(d+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+const $=s=>document.querySelector(s);
+const fullName=f=>`${(f.nom||"").toUpperCase()} ${f.prenom||""}`.trim();
+const aPos=p=>p&&p.lat!=null&&p.lon!=null;
+
+/* distances : tronçons routiers enregistrés avec les tournées, sinon vol d'oiseau × 1,3 */
+function hav(a,b){const r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*6371*Math.asin(Math.sqrt(x))*1.3}
+const pkey=p=>(+p.lat).toFixed(5)+","+(+p.lon).toFixed(5);
+function decPoly(s){let i=0,la=0,lo=0;const o=[];while(i<s.length){for(let k=0;k<2;k++){let sh=0,r=0,b;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=r&1?~(r>>1):r>>1;k?lo+=d:la+=d}o.push([la/1e5,lo/1e5])}return o}
+const LEGS=new Map();
+function retenirTrace(trace){(trace||[]).forEach(l=>{if(l&&l.a&&l.b)LEGS.set(l.a+"|"+l.b,l)})}
+function leg(a,b){if(!aPos(a)||!aPos(b))return null;const k1=pkey(a),k2=pkey(b);if(k1===k2)return{km:0,min:0,g:[[a.lat,a.lon]]};
+ let r=LEGS.get(k1+"|"+k2),rev=false;if(!r){r=LEGS.get(k2+"|"+k1);rev=true}if(!r||!r.route)return null;
+ if(!r._g)r._g=decPoly(r.g);return{km:r.km,min:r.min,g:rev?[...r._g].reverse():r._g}}
+const dist=(a,b)=>{const l=leg(a,b);return l?l.km:(aPos(a)&&aPos(b)?hav(a,b):0)};
+function chemin(ids){return [DEPOT,...ids.map(G).filter(Boolean),DEPOT].filter(aPos)}
+function km(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++)s+=dist(f[i],f[i+1]);return s}
+function minutes(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++){const l=leg(f[i],f[i+1]);s+=l?l.min:hav(f[i],f[i+1])/38*60}return s}
+const duree=ids=>minutes(ids)+ids.length*8;
+const nearestDech=p=>aPos(p)?(DECH.filter(aPos).reduce((b,d)=>!b||hav(p,d)<hav(p,b)?d:b,null)?.id||""):"";
+function proposeDech(ids){const n={};ids.forEach(id=>{const f=G(id);if(f&&f.dech&&D(f.dech))n[f.dech]=(n[f.dech]||0)+1});const best=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];return best?best[0]:""}
+const seq=t=>t.dech&&D(t.dech)?[...t.ids,"D:"+t.dech]:t.ids;
+
+const T=id=>TOURS.find(x=>x.id===id);
+const CHn=id=>(CH.find(c=>c.id===id)||{nom:"Sans chauffeur"}).nom;
+const addDays=(d,n)=>{const x=new Date(d+"T12:00:00");x.setDate(x.getDate()+n);return dateLocale(x)};
+const PROG={veille:"La veille à 18 h",jourj:"Le jour même à 6 h"};
+const PN=id=>(EQ.find(e=>e.id===id)||CH.find(c=>c.id===id)||{nom:"?"}).nom;
+const CAMn=id=>(CAM.find(c=>c.id===id)||{nom:"Sans camion"}).nom;
+const tName=t=>t.nom||[...new Set(t.ids.map(i=>G(i)?.ville).filter(Boolean))].slice(0,2).join(", ")||"Tournée sans client";
+const equipe=t=>[CHn(t.ch),...(t.eq||[]).map(PN)];
+/* Heure de Paris : la veille 18 h ou le jour J 6 h (comme la base). */
+function heureParis(d,h){const guess=new Date(d+"T"+pad2(h)+":00:00Z");const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Paris",hour:"2-digit",hour12:false}).format(guess);return new Date(guess.getTime()-((+p-h+24)%24)*3600e3)}
+function partie(t){if(!t.date)return false;if(t.envoyee)return true;if(t.prog==="veille")return Date.now()>=heureParis(addDays(t.date,-1),18).getTime();if(t.prog==="jourj")return Date.now()>=heureParis(t.date,6).getTime();return false}
+function statut(t){if(!t.date)return["Non planifiée",""];if(!partie(t))return t.prog?["Programmée","warn"]:["Brouillon",""];const d=Object.keys(t.st).length;if(d&&d>=seq(t).length)return["Terminée","ok"];if(d)return["En cours","info"];return["Envoyée","sp"]}
+const progBar=(t,cur)=>`<div class="prog">${seq(t).map((id,j)=>`<i class="${t.st[id]==="ok"?"ok":t.st[id]==="ko"?"bad":cur!=null&&j===cur?"cur":""}"></i>`).join("")}</div>`;
+
+/* ===== cartes : fond OpenStreetMap (Leaflet), tracés routiers, plein écran, zoom ===== */
+const MZ={},MS={};let MFS=null;const CARTES=[];
+function mapSVG(ids,o={}){
+ ids=ids.filter(G);const key=(o.focus?"f":"")+(o.h||240)+":"+ids.join(",");MS[key]={ids,o};
+ const fs=MFS===key,fit=o.fitCur&&o.cur!=null,Z=MZ[key]||{};
+ let s=`<div class="lmap" data-mk="${esc(key)}"></div><div class="zc"><button type="button" data-z="fs" aria-label="${fs?"Quitter le plein écran":"Plein écran"}">${fs?"✕":"⛶"}</button></div>`;
+ if(fit)s+=`<button type="button" class="zview" data-z="view">${Z.whole?"Voir l'étape":"Voir toute la tournée"}</button>`;
+ if(fs&&o.cur!=null&&ids[o.cur]){const c=G(ids[o.cur]);s+=`<div class="zname">${c.isDech?"Dé":o.cur+1} · ${esc(c.isDech?c.nom:fullName(c))}</div>`}
+ return s}
+function marqueur(p,i,o){const st=o.st?o.st[p.id]:null,cur=o.cur===i;
+ const cls=["pin",p.isDech?"dech":"",st==="ok"?"ok":st==="ko"?"bad":"",cur?"cur":"",o.cur!=null&&!cur&&i!==o.cur-1?"dim":""].join(" ");
+ const txt=o.labels===false?"":p.isDech?"Dé":String(i+1);const sz=cur?30:24;
+ return L.divIcon({className:"",html:`<span class="${cls}">${txt}</span>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]})}
+function monterCartes(){
+ for(let k=CARTES.length-1;k>=0;k--){if(!document.body.contains(CARTES[k].el)){CARTES[k].map.remove();CARTES.splice(k,1)}}
+ if(typeof L==="undefined")return;
+ document.querySelectorAll(".lmap[data-mk]").forEach(el=>{
+  if(el._carte)return;const key=el.dataset.mk,m=MS[key];if(!m)return;const {ids,o}=m;
+  const host=el.closest(".map");if(host)host.classList.toggle("mfs",MFS===key);
+  const map=L.map(el,{zoomControl:true,attributionControl:true,tap:true});el._carte=map;CARTES.push({el,map});
+  map.attributionControl.setPrefix("");
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+  const pts=ids.map(G),hasCur=o.cur!=null,b=[];const legs=[];
+  if(o.route!==false&&ids.length&&aPos(DEPOT)){const f=[DEPOT,...pts,DEPOT].filter(aPos);for(let i=0;i<f.length-1;i++)legs.push(leg(f[i],f[i+1])||{g:[[f[i].lat,f[i].lon],[f[i+1].lat,f[i+1].lon]],straight:true})}
+  const cs=getComputedStyle(document.body),col=v=>cs.getPropertyValue(v).trim()||"#0f6b4f";
+  legs.forEach((l,i)=>{const isCur=hasCur&&i===o.cur;
+   L.polyline(l.g,{color:"#fff",weight:isCur?9:6,opacity:hasCur&&!isCur?.35:.8,interactive:false}).addTo(map);
+   L.polyline(l.g,{color:isCur?col("--signal"):col("--accent"),weight:isCur?5:3.5,opacity:hasCur&&!isCur?.45:1,dashArray:l.straight?"5 7":null,interactive:false}).addTo(map);
+   l.g.forEach(p=>b.push(p))});
+  if(o.route!==false&&aPos(DEPOT)&&!o.focus){L.marker([DEPOT.lat,DEPOT.lon],{icon:L.divIcon({className:"",html:'<span class="pin depot">D</span>',iconSize:[24,24],iconAnchor:[12,12]}),title:"Dépôt"}).addTo(map);b.push([DEPOT.lat,DEPOT.lon])}
+  pts.forEach((p,i)=>{if(!aPos(p))return;const mk=L.marker([p.lat,p.lon],{icon:marqueur(p,i,o),title:p.isDech?p.nom:fullName(p),zIndexOffset:o.cur===i?1000:0}).addTo(map);
+   if(o.act)mk.on("click",()=>document.dispatchEvent(new CustomEvent("carte-choix",{detail:{act:o.act,i,id:ids[i]}})));b.push([p.lat,p.lon])});
+  const Z=MZ[key]||(MZ[key]={});
+  const fitCur=o.fitCur&&hasCur&&!Z.whole&&legs[o.cur];
+  if(Z.view&&Z.cur===o.cur&&Z.whole2===Z.whole)map.setView(Z.view.c,Z.view.z,{animate:false});
+  else if(o.focus&&pts[0]&&aPos(pts[0]))map.setView([pts[0].lat,pts[0].lon],15);
+  else if(fitCur)map.fitBounds(L.latLngBounds(legs[o.cur].g),{padding:[34,34],maxZoom:17});
+  else if(b.length)map.fitBounds(L.latLngBounds(b),{padding:[24,24],maxZoom:16});
+  else map.setView([46.6,2.4],5);
+  Z.cur=o.cur;Z.whole2=Z.whole;
+  map.on("moveend",()=>{Z.view={c:map.getCenter(),z:map.getZoom()}});
+ });
+ document.body.style.overflow=MFS||document.body.dataset.panel?"hidden":"";
+}
+function redessinerCarte(key){const el=document.querySelector(`.lmap[data-mk="${CSS.escape(key)}"]`);if(!el)return;const host=el.parentElement;
+ const m=MS[key];host.innerHTML=mapSVG(m.ids,m.o);monterCartes();}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-z]");if(!b)return;e.stopPropagation();e.preventDefault();
+ const el=b.closest(".map").querySelector(".lmap"),key=el.dataset.mk,Z=MZ[key]||(MZ[key]={});
+ if(b.dataset.z==="fs"){MFS=MFS===key?null:key;delete Z.view}
+ else if(b.dataset.z==="view"){Z.whole=!Z.whole;delete Z.view}
+ redessinerCarte(key)},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&MFS){const k=MFS;MFS=null;delete (MZ[k]||{}).view;redessinerCarte(k)}});
+
+let toastT;function toast(m,ms=2600){let e=$("#toast");if(!e){e=document.createElement("div");e.id="toast";e.className="toast";e.setAttribute("role","status");document.body.appendChild(e)}e.textContent=m;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,ms)}
+
+/* Appli installable (raccourci sur l'écran d'accueil) */
+if("serviceWorker" in navigator&&location.protocol==="https:")addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));

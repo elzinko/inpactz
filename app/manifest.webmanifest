@@ -1,7 +1,7 @@
 {
-  "name": "Tournée PAV",
+  "name": "Tournée PAV · Outil express",
   "short_name": "Tournée PAV",
-  "start_url": "./",
+  "start_url": "./outil.html",
   "display": "standalone",
   "background_color": "#f3f5f2",
   "theme_color": "#0f6b4f",

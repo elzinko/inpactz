@@ -1,0 +1,195 @@
+/* Lecture des fiches : PDF (pdf.js), photos (Tesseract, OCR sur l'appareil), Excel/CSV (SheetJS).
+   Tout tourne dans le navigateur, sans clé API. */
+const _scripts={};
+function chargerScript(src){return _scripts[src]||(_scripts[src]=new Promise((ok,ko)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{delete _scripts[src];ko(new Error("chargement impossible ("+src+")"))};document.head.appendChild(s)}))}
+let ocrWorker = null;
+async function ocr(image, progression) { return (await ocrDetail(image, progression)).texte; }
+/** Texte lu + confiance moyenne de Tesseract (0-100). Une photo à l'envers ou de travers donne une confiance basse. */
+async function ocrDetail(image, progression = () => {}) {
+  if (!ocrWorker) {
+    progression("préparation de l'OCR");
+    await chargerScript("/vendor/tesseract/tesseract.min.js");
+    ocrWorker = await Tesseract.createWorker("fra", 1, {
+      workerPath: new URL("/vendor/tesseract/worker.min.js", location.href).href,
+      corePath: new URL("/vendor/tesseract/core/", location.href).href,
+      langPath: new URL("/vendor/tesseract/lang/", location.href).href,
+      gzip: false,
+      cacheMethod: "none",
+    });
+    await ocrWorker.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1" });
+  }
+  const r = await ocrWorker.recognize(image);
+  return { texte: r.data.text, conf: r.data.confidence || 0 };
+}
+
+/** Texte d'un PDF en gardant les colonnes : les blocs éloignés sont séparés par plusieurs espaces. */
+async function textePdf(buf, progression) {
+  await chargerScript("/vendor/pdfjs/pdf.min.js");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("/vendor/pdfjs/pdf.worker.min.js", location.href).href;
+  const doc = await pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
+  const pages = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 40); i++) {
+    progression(`page ${i}/${doc.numPages}`);
+    const page = await doc.getPage(i);
+    const tc = await page.getTextContent();
+    const items = tc.items.filter((it) => it.str !== undefined);
+    if (items.map((x) => x.str).join("").replace(/\W/g, "").length < 20) {
+      // Page scannée : on la rend en image et on fait l'OCR.
+      const vp = page.getViewport({ scale: 2.5 });
+      const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+      const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      progression(`OCR page ${i}`);
+      pages.push(await ocr(cv, progression));
+      continue;
+    }
+    // Regroupe par ligne (même y), puis trie par x.
+    const lignes = new Map();
+    for (const it of items) {
+      const y = Math.round(it.transform[5] / 3);
+      if (!lignes.has(y)) lignes.set(y, []);
+      lignes.get(y).push(it);
+    }
+    const ys = [...lignes.keys()].sort((a, b) => b - a);
+    const out = [];
+    for (const y of ys) {
+      const its = lignes.get(y).sort((a, b) => a.transform[4] - b.transform[4]);
+      let l = "", fin = null;
+      for (const it of its) {
+        const x = it.transform[4];
+        const h = Math.abs(it.transform[3]) || 10;
+        if (fin !== null) {
+          const ecart = x - fin;
+          l += ecart > h * 1.2 ? "   " : ecart > h * 0.15 ? " " : "";
+        }
+        l += it.str;
+        fin = x + (it.width || 0);
+      }
+      out.push(l);
+    }
+    pages.push(out.join("\n"));
+  }
+  return { texte: pages.join("\n"), pages, methode: "pdf" };
+}
+
+/** Image prête pour l'OCR : réduite à 2600 px, pivotée de `rot` degrés, en niveaux de gris contrastés. */
+async function imagePourOcr(f, rot = 0) {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("image illisible")); i.src = url; });
+    const max = 2600, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * sc), h = Math.round(img.naturalHeight * sc);
+    const rendre = (deg) => {
+      const a = (deg * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+      const cv = document.createElement("canvas"); cv.width = Math.round(w * c + h * sn); cv.height = Math.round(w * sn + h * c);
+      const cx = cv.getContext("2d", { willReadFrequently: true }); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.translate(cv.width / 2, cv.height / 2); cx.rotate(a); cx.drawImage(img, -w / 2, -h / 2, w, h);
+      contraste(cx, cv.width, cv.height);
+      return cv;
+    };
+    const cv = rendre(rot);
+    // Redresse une photo légèrement penchée (jusqu'à ±8°).
+    const penche = inclinaison(cv);
+    return Math.abs(penche) >= 0.5 ? rendre(rot - penche) : cv;
+  } finally { URL.revokeObjectURL(url); }
+}
+/** Estime l'inclinaison des lignes de texte (en degrés) : l'angle qui rend les lignes les plus nettes
+    quand on additionne les pixels sombres ligne par ligne (méthode des profils de projection). */
+function inclinaison(src) {
+  const W = 500, k = W / src.width, H = Math.max(1, Math.round(src.height * k));
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const cx = c.getContext("2d", { willReadFrequently: true }); cx.drawImage(src, 0, 0, W, H);
+  const px = cx.getImageData(0, 0, W, H).data, xs = [], ys = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4] < 110) { xs.push(x - W / 2); ys.push(y); }
+  if (xs.length < 200) return 0;
+  const note = (deg) => {
+    const t = Math.tan((deg * Math.PI) / 180), off = W, bins = new Float64Array(H + 2 * off);
+    for (let i = 0; i < xs.length; i++) bins[Math.round(ys[i] - xs[i] * t) + off]++;
+    let s = 0; for (let i = 1; i < bins.length; i++) { const d = bins[i] - bins[i - 1]; s += d * d; }
+    return s;
+  };
+  let best = 0, bestNote = note(0);
+  for (let d = -8; d <= 8; d += 0.5) { if (!d) continue; const n = note(d); if (n > bestNote * 1.02) { bestNote = n; best = d; } }
+  // Affinage autour du meilleur angle.
+  for (let d = best - 0.4; d <= best + 0.4; d += 0.2) { const n = note(d); if (n > bestNote) { bestNote = n; best = d; } }
+  return Math.round(best * 10) / 10;
+}
+/** Niveaux de gris + étirement des niveaux (photo sombre ou délavée). */
+function contraste(cx, w, h) {
+  const d = cx.getImageData(0, 0, w, h), px = d.data, hist = new Uint32Array(256);
+  for (let i = 0; i < px.length; i += 4) { const g = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000 | 0; px[i] = g; hist[g]++; }
+  const n = px.length / 4; let lo = 0, hi = 255, c = 0;
+  while (lo < 255 && (c += hist[lo]) < n * 0.01) lo++;
+  c = 0; while (hi > 0 && (c += hist[hi]) < n * 0.01) hi--;
+  const k = hi > lo + 20 ? 255 / (hi - lo) : 1, b = hi > lo + 20 ? lo : 0;
+  for (let i = 0; i < px.length; i += 4) { const v = Math.max(0, Math.min(255, (px[i] - b) * k)); px[i] = px[i + 1] = px[i + 2] = v; }
+  cx.putImageData(d, 0, 0);
+}
+
+
+/* ---------- texte d'une fiche → champs (nom, prénom, téléphone, e-mail, adresse) ---------- */
+const RE_TEL=/(?:\+33\s?|0)[1-9](?:[\s.\-]?\d{2}){4}/;
+const RE_MAIL=/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
+const RE_CPVILLE=/\b(\d{5})\s+([A-Za-zÀ-ÿ'’\- ]{2,60})/;
+const RE_VOIE=/\b(\d{1,4}\s?(?:bis|ter|[a-c])?\s*,?\s+(?:rue|avenue|av\.?|bd|boulevard|place|pl\.?|chemin|ch\.?|impasse|imp\.?|allée|allee|route|rte|quai|cours|square|sq\.?|résidence|residence|lotissement|lot\.?|hameau|sentier|voie|passage|rond-point|faubourg|fg|promenade|parvis|cité|cite|clos|domaine|mail)\b[^\n,;]*)/i;
+const RE_VOIE_SEULE=/\b((?:rue|avenue|boulevard|place|chemin|impasse|allée|route|quai|lieu-dit|lieudit|hameau)\s+[^\n,;\d]{3,})/i;
+const normTel=t=>{let d=String(t||"").replace(/\D/g,"");if(d.startsWith("33")&&d.length===11)d="0"+d.slice(2);return d.length===10?d.replace(/(\d{2})(?=\d)/g,"$1 "):String(t||"").trim()};
+const cleTel=t=>String(t||"").replace(/\D/g,"").replace(/^33(?=\d{9}$)/,"0");
+const propre=s=>String(s||"").replace(/\s+/g," ").replace(/^[\s:\-–,.]+|[\s:\-–,.]+$/g,"");
+const titre=s=>propre(s).toLowerCase().replace(/(^|[\s\-'’])([a-zà-ÿ])/g,(m,a,b)=>a+b.toUpperCase()).replace(/-(Sur|Sous|En|Le|La|Les|De|Du|Des|Et|Aux|Lès|Lez)(?=-)/g,m=>m.toLowerCase());
+function apresEtiquette(lignes,re){for(const l of lignes){const m=l.match(re);if(m){const v=propre(l.slice(m.index+m[0].length));if(v)return v}}return""}
+function ficheDepuisTexte(texte){
+ const brut=String(texte||"").replace(/\r/g,"");const lignes=brut.split("\n").map(l=>l.trim()).filter(Boolean);
+ const f={nom:"",prenom:"",tel:"",email:"",adr:"",cp:"",ville:"",infos:""};
+ const mt=brut.match(RE_TEL);if(mt)f.tel=normTel(mt[0]);
+ const mm=brut.match(RE_MAIL);if(mm)f.email=mm[0].toLowerCase();
+ const mc=brut.match(RE_CPVILLE);if(mc){f.cp=mc[1];f.ville=titre(mc[2].split(/\s{2,}|\s+(?:t[ée]l|tel\.?|portable|mail|e-mail)\b/i)[0])}
+ const mv=brut.match(RE_VOIE)||brut.match(RE_VOIE_SEULE);if(mv)f.adr=propre(mv[1].replace(RE_CPVILLE,"").replace(RE_TEL,""));
+ // Nom et prénom : étiquettes (« Nom : », « Prénom : ») sinon civilité (M., Mme), sinon première ligne en capitales.
+ let nom=apresEtiquette(lignes,/\bnom(?:\s+de\s+famille)?\s*[:\-]\s*/i),prenom=apresEtiquette(lignes,/\bpr[ée]nom\s*[:\-]\s*/i);
+ if(nom&&/pr[ée]nom/i.test(nom))nom=propre(nom.split(/pr[ée]nom\s*[:\-]?/i)[0]);
+ if(!nom){const civ=brut.match(/\b(?:M\.|Mr|Monsieur|Mme|Madame|Mlle|Mademoiselle)\s+([A-Za-zÀ-ÿ'’\-]+)(?:\s+([A-Za-zÀ-ÿ'’\-]+))?/);
+  if(civ){const a=civ[1],b=civ[2]||"";if(b&&b===b.toUpperCase()&&a!==a.toUpperCase()){prenom=prenom||a;nom=b}else{nom=a;prenom=prenom||b}}}
+ if(!nom){const l=lignes.find(x=>/^[A-ZÀ-Ý'’\-]{2,}(?:\s+[A-Za-zÀ-ÿ'’\-]+){0,2}$/.test(x)&&!RE_VOIE.test(x)&&!/\b(FICHE|CLIENT|ROTATION|BAC|PAV|COLLECTE|TOURN[ÉE]E)\b/.test(x));
+  if(l){const p=l.split(/\s+/);nom=p[0];prenom=prenom||p.slice(1).join(" ")}}
+ f.nom=propre(nom).toUpperCase()===propre(nom)?titre(nom):propre(nom);f.prenom=titre(prenom);
+ const inf=apresEtiquette(lignes,/\b(?:infos?|informations?|commentaires?|remarques?|observations?|acc[èe]s|digicode)\s*[:\-]\s*/i);if(inf)f.infos=inf;
+ return f}
+
+/* ---------- Excel / CSV ---------- */
+async function lireTableau(fichier){
+ await chargerScript("/vendor/xlsx/xlsx.full.min.js");
+ const buf=await fichier.arrayBuffer();const wb=XLSX.read(buf,{type:"array",cellDates:false,raw:false});
+ const ws=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false,blankrows:false});
+ // Ligne d'en-tête : la première qui contient au moins deux libellés connus.
+ let h=rows.findIndex(r=>r.filter(c=>colonneDevinee(c)).length>=2);if(h<0)h=0;
+ const tete=rows[h].map(c=>String(c).trim());const corps=rows.slice(h+1).filter(r=>r.some(c=>String(c).trim()));
+ return{tete,corps,nom:fichier.name}}
+const DEVINE=[["nom",/^(nom|nom de famille|client|nom client|name)$/i],["prenom",/^(pr[ée]nom|first ?name)$/i],["tel",/(t[ée]l|portable|mobile|phone|gsm)/i],
+ ["email",/(mail|courriel)/i],["cp",/^(cp|code ?postal|c\.p\.?)$/i],["ville",/^(ville|commune|localit[ée]|city)$/i],["adr",/(adresse|rue|voie|address)/i],
+ ["infos",/(commentaire|infos?|remarque|observation|acc[èe]s|consigne)/i],["notes",/^(notes?|interne)$/i]];
+function colonneDevinee(c){c=String(c||"").trim();if(!c)return"";for(const [k,re] of DEVINE)if(re.test(c))return k;return""}
+function lignesVersFiches(tab,corresp){
+ return tab.corps.map(r=>{const o={};corresp.forEach((k,i)=>{if(!k)return;const v=String(r[i]??"").trim();if(!v)return;o[k]=o[k]?o[k]+" "+v:v});
+  if(o.tel)o.tel=normTel(o.tel);if(o.email)o.email=o.email.toLowerCase();
+  if(o.cp&&/^\d{4}$/.test(o.cp))o.cp="0"+o.cp;
+  if(!o.cp&&o.adr){const m=o.adr.match(RE_CPVILLE);if(m){o.cp=m[1];o.ville=o.ville||titre(m[2]);o.adr=propre(o.adr.replace(m[0],""))}}
+  return o}).filter(o=>o.nom||o.adr||o.tel)}
+
+/* ---------- adresses → GPS (Base Adresse Nationale, service public sans clé) ---------- */
+const GEOCODEURS=["https://data.geopf.fr/geocodage/search","https://api-adresse.data.gouv.fr/search/"];
+async function geocoder(q,pres){
+ let derniere="";
+ for(const base of GEOCODEURS){const u=new URL(base);u.searchParams.set("q",q.slice(0,200));u.searchParams.set("limit","1");
+  if(base.includes("geopf"))u.searchParams.set("index","address");
+  if(pres&&aPos(pres)){u.searchParams.set("lat",(+pres.lat).toFixed(5));u.searchParams.set("lon",(+pres.lon).toFixed(5))}
+  for(let essai=0;essai<3;essai++){try{const r=await fetch(u);
+    if(r.status===429){await new Promise(ok=>setTimeout(ok,800*(essai+1)));continue}
+    if(!r.ok){derniere="HTTP "+r.status;break}
+    const j=await r.json(),x=(j.features||[])[0];if(!x)return null;
+    return{lon:x.geometry.coordinates[0],lat:x.geometry.coordinates[1],label:x.properties.label||"",score:x.properties.score??0,cp:x.properties.postcode||"",ville:x.properties.city||""}}
+   catch(e){derniere=e.message;break}}}
+ throw new Error("Recherche d'adresse impossible ("+(derniere||"réseau")+")")}
+const requeteAdresse=p=>[p.adr,[p.cp,p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+if(typeof module!=="undefined")module.exports={ficheDepuisTexte,colonneDevinee,lignesVersFiches,normTel,cleTel};
