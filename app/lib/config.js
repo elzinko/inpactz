@@ -2,8 +2,8 @@
    la sécurité vient des règles d'accès (RLS) de la base. */
 const CONFIG={
  marque:"Tournée PAV",
- supabaseUrl:"",
- supabaseCle:"",
+ supabaseUrl:"https://lslqvckxsqxpvslfogis.supabase.co",
+ supabaseCle:"sb_publishable_rjT-XMGprEeL0Ir4goMNvw_krDLdQnw",
  // Moteur de routage Valhalla (OpenStreetMap, sans clé). Laisser vide : serveur public FOSSGIS.
  routage:"",
  prix:"9,90 €",
