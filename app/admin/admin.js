@@ -271,7 +271,7 @@ async function placerEnFond(ids){const fs=ids.map(G).filter(f=>f&&!aPos(f));let 
  S.lecture="";if(!S.panel)render();const ko=fs.filter(f=>!aPos(f)).length;if(fs.length)toast(ko?`${fs.length-ko} adresse${fs.length-ko>1?"s":""} placée${fs.length-ko>1?"s":""}, ${ko} introuvable${ko>1?"s":""}`:"Adresses placées sur la carte")}
 
 /* ---------- lecture des photos et PDF ---------- */
-async function lireFichiers(files){S.view="import";S.imp=null;const lus=[];
+async function lireFichiers(files){Suivi.evenement("import_documents",{fichiers:files.length,pdf:files.filter(f=>/pdf/i.test(f.type)).length});S.view="import";S.imp=null;const lus=[];
  for(const [k,f] of [...files].entries()){const nom=f.name||"photo";const prog=m=>{S.lecture=`Lecture de « ${nom} » (${k+1}/${files.length}) : ${m}…`;render()};
   try{let pages;
    if(/pdf$/i.test(f.type)||/\.pdf$/i.test(nom)){prog("PDF");pages=(await textePdf(await f.arrayBuffer(),prog)).pages}
@@ -337,6 +337,7 @@ document.addEventListener("click",async e=>{
     if(n.envoyee)n.prog="";if(!n.date){n.envoyee=false;n.prog=""}
     n.st={...n.st};Object.keys(n.st).forEach(k=>{if(!seq(n).includes(k))delete n.st[k]});n.i=Math.max(0,Math.min(n.i||0,seq(n).length-1));
     await sauver("tournees",n);if(neu)TOURS.push(n);else Object.assign(t,n);S.view=S.back||"tournees";S.td=null;
+    Suivi.evenement(n.envoyee?"tournee_envoyee":"tournee_enregistree",{arrets:ids.length,nouvelle:neu,dechetterie:!!n.dech,routier:(trace||[]).some(l=>l.route)});
     toast(n.envoyee?`Tournée envoyée à ${CHn(n.ch)}`:"Tournée enregistrée")});scrollTo({top:0});break}
   case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
    await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
@@ -384,7 +385,7 @@ document.addEventListener("click",async e=>{
    rows.forEach(o=>{const d=idx.get(cleTel(o.tel));if(d){const m={...d};Object.keys(o).forEach(k=>{if(o[k])m[k]=o[k]});if(m.adr!==d.adr||m.cp!==d.cp||m.ville!==d.ville){m.lat=null;m.lon=null}out.push(m);u++}
     else{const f={...blank(),...o};out.push(f);if(cleTel(f.tel).length>=9)idx.set(cleTel(f.tel),f);n++}});
    const ok=await enr(async()=>{await sauverPlusieurs("fiches",out);out.forEach(o=>{const ex=G(o.id);if(ex)Object.assign(ex,o);else F.unshift(o)})},`${n} fiche${n>1?"s":""} ajoutée${n>1?"s":""}, ${u} mise${u>1?"s":""} à jour`);
-   if(ok){go(()=>{S.view="fiches";S.imp=null;S.sort={k:"cree",d:-1}});placerEnFond(out.map(o=>o.id))}break}
+   if(ok){Suivi.evenement("import_excel",{nouvelles:n,mises_a_jour:u});go(()=>{S.view="fiches";S.imp=null;S.sort={k:"cree",d:-1}});placerEnFond(out.map(o=>o.id))}break}
  }
 });
 document.addEventListener("input",e=>{

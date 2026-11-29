@@ -6,8 +6,7 @@
 <title>Conditions générales · Tournée PAV</title>
 <meta name="theme-color" content="#0f6b4f">
 <link rel="icon" href="/icone.svg">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="/lib/commun.css">
 <style>
 body{--sp:var(--accent);--sp-ink:var(--accent-ink);font-size:16px}body::before{display:none}
@@ -25,13 +24,30 @@ h2{font-size:1.25rem;margin-top:14px}p,li{color:var(--muted);max-width:70ch}a{co
 <h2>Le service</h2>
 <p>Tournée PAV est un logiciel en ligne de préparation et de suivi de tournées de collecte, édité par <span class="todo">[Raison sociale]</span>. Il comprend un espace bureau et une appli chauffeur, accessibles depuis un navigateur.</p>
 <h2>Essai et abonnement</h2>
-<p>Chaque entreprise bénéficie de 14 jours d'essai gratuit, sans moyen de paiement. L'abonnement coûte 9,90 € par mois <span class="todo">[HT ou TTC]</span>, par entreprise, avec chauffeurs et tournées illimités. Il est sans engagement et se renouvelle chaque mois ; il peut être résilié à tout moment, avec effet à la fin de la période payée.</p>
-<h2>Fin d'abonnement</h2>
-<p>Sans abonnement actif, les données restent consultables mais ne peuvent plus être modifiées. Vous pouvez demander leur export ou leur suppression.</p>
+<p>Chaque entreprise bénéficie de 14 jours d'essai gratuit, sans moyen de paiement. L'abonnement coûte 9,90 € par mois <span class="todo">[HT ou TTC]</span>, par entreprise, avec chauffeurs et tournées illimités. Il est sans engagement et se renouvelle chaque mois par paiement automatique (carte ou prélèvement SEPA), géré par Stripe. Une facture est disponible à chaque échéance depuis l'onglet Compte.</p>
+<h2 id="resiliation">Résiliation</h2>
+<p>Vous pouvez résilier à tout moment, sans frais ni justification, depuis l'espace bureau : onglet <b>Compte</b>, bouton <b>« Résilier l'abonnement »</b>, puis confirmation. La résiliation prend effet à la fin de la période déjà payée : l'accès complet reste ouvert jusqu'à cette date, et aucun nouveau prélèvement n'a lieu. La période en cours n'est pas remboursée. Tant que la période n'est pas terminée, vous pouvez annuler la résiliation d'un clic.</p>
+<p>En cas d'impayé, l'accès passe en lecture seule jusqu'à la régularisation ; sans régularisation, le prestataire de paiement met fin à l'abonnement.</p>
+<p>Nous pouvons mettre fin à l'abonnement en cas de manquement grave (usage frauduleux, atteinte à la sécurité du service), après une mise en demeure restée sans effet pendant 15 jours, ou avec un préavis de 3 mois si nous arrêtons le service.</p>
+<h2>Fin d'accès et devenir des données</h2>
+<p>Sans accès actif (essai terminé, abonnement résilié ou impayé), les données restent consultables et exportables, mais ne peuvent plus être modifiées. <b>Six mois après la fin de l'accès</b>, l'entreprise et toutes ses données sont effacées définitivement. Vous pouvez à tout moment exporter toutes vos données (Excel ou JSON) ou supprimer vous-même l'entreprise depuis l'onglet Compte ; la suppression arrête aussi l'abonnement immédiatement.</p>
+<h2 id="sous-traitance">Sous-traitance des données personnelles (article 28 du RGPD)</h2>
+<p>Pour les données que vous saisissez sur vos clients, chauffeurs et équipiers, vous êtes responsable de traitement et nous sommes votre sous-traitant. À ce titre, nous nous engageons à :</p>
+<ul><li>traiter ces données uniquement pour fournir le service (stockage, calcul des tournées, affichage chez vos chauffeurs) et selon vos instructions, données par l'usage du service ;</li>
+<li>garantir la confidentialité des données, y compris par les personnes autorisées à y accéder ;</li>
+<li>appliquer les mesures de sécurité décrites dans la <a href="/confidentialite.html">politique de confidentialité</a> (chiffrement des connexions, cloisonnement strict entre entreprises, accès limités) ;</li>
+<li>ne recourir qu'aux sous-traitants ultérieurs listés dans la politique de confidentialité, et vous informer de tout changement, avec la possibilité de vous y opposer en résiliant ;</li>
+<li>vous aider à répondre aux demandes des personnes concernées (accès, rectification, effacement, portabilité), notamment grâce à l'export et à la suppression disponibles dans le service ;</li>
+<li>vous notifier toute violation de données vous concernant dans les 48 heures après en avoir pris connaissance ;</li>
+<li>effacer les données à la fin du contrat, dans les délais indiqués ci-dessus, après vous avoir permis de les exporter ;</li>
+<li>mettre à votre disposition les informations nécessaires pour démontrer le respect de ces obligations.</li></ul>
+<p>De votre côté, vous vous engagez à disposer d'une base légale pour les données que vous saisissez, à informer les personnes concernées, et à ne pas saisir de données sensibles (santé, opinions…) dans les champs libres.</p>
 <h2>Responsabilités</h2>
 <p>Les itinéraires et distances sont calculés à partir de données ouvertes et donnés à titre indicatif : le chauffeur reste responsable du respect du code de la route et de la signalisation. Vous êtes responsable des données de vos clients que vous saisissez et de leur licéité.</p>
 <h2>Contact</h2>
 <p><span class="todo">[adresse e-mail]</span>. Droit applicable : droit français.</p>
 <p class="small"><a href="/">← Retour à l'accueil</a></p>
-</div></body>
+</div><script src="/lib/config.js"></script>
+<script src="/lib/suivi.js"></script>
+</body>
 </html>

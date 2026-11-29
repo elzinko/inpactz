@@ -78,4 +78,18 @@ select bloque_jusqua > now() as ok_bloque from chauffeurs where id = :'c1' \gset
 delete from fiches where id = :'f1';
 select array_length(arrets, 1) = 1 and not (statuts ? :'f1') as ok_retrait from tournees where id = :'t1' \gset
 \if :ok_retrait \else \echo 'ÉCHEC retrait' \quit \endif
+-- Conservation : seule l'entreprise sans accès depuis plus de 6 mois est effacée, et le vieux compte orphelin.
+set role authenticated;
+select essai('select purger_donnees()') = '42501' as ok_purge_droit \gset
+reset role;
+\if :ok_purge_droit \else \echo 'ÉCHEC : purge appelable par un utilisateur' \quit \endif
+update abonnements set fin_essai = now() - interval '7 months', maj_le = now() - interval '7 months' where entreprise_id = :'eb';
+insert into auth.users (id, created_at) values ('00000000-0000-0000-0000-00000000000d', now() - interval '1 year');
+select purger_donnees() as purge \gset
+select (select count(*) from entreprises where id = :'eb') = 0
+   and (select count(*) from entreprises where id = :'ea') = 1
+   and (select count(*) from entreprises where code = 'INPACT') = 1
+   and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000d') = 0
+   and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000b') = 1 as ok_purge \gset
+\if :ok_purge \else \echo 'ÉCHEC purge' :'purge' \quit \endif
 \echo 'TOUS LES TESTS SQL PASSENT'

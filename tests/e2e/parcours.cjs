@@ -27,6 +27,11 @@ const erreurs = [];
     const feats = k ? [{ geometry: { coordinates: [COORDS[k][1], COORDS[k][0]] }, properties: { label: q, score: 0.9 } }] : [];
     r.fulfill({ body: JSON.stringify({ features: feats }), contentType: "application/json" });
   });
+  // PostHog : aucun envoi réel ; on compte les requêtes.
+  let envoisPosthog = 0;
+  await ctx.route(/posthog\.com/, (r) => { envoisPosthog++; r.fulfill({ body: "{}", contentType: "application/json" }); });
+  // Parcours principal : cookies refusés (le bandeau est testé à part, à la fin).
+  await ctx.addInitScript(() => { if (location.search.includes("cookies=neuf")) return; try { localStorage.setItem("tp-consentement", JSON.stringify({ ok: false, t: Date.now() })); } catch (e) {} });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => erreurs.push("admin pageerror " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|fonts|404|ERR_FAILED/.test(m.text())) erreurs.push("admin console " + m.text()); });
@@ -89,6 +94,18 @@ const erreurs = [];
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await page.waitForTimeout(400); await shot("06-planning-jour");
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise"); await page.waitForTimeout(300); await shot("07-compte");
+  // RGPD : export Excel et JSON.
+  for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), clic(`[data-act="${act}"]`)]);
+    const f = path.join(SORTIE, "export" + ext); await dl.saveAs(f);
+    if (ext === ".xlsx") { const wb = XLSX.read(fs.readFileSync(f)); if (!wb.SheetNames.includes("Fiches") || XLSX.utils.sheet_to_json(wb.Sheets.Fiches).length < 5) erreurs.push("export Excel incomplet"); }
+    else { const j = JSON.parse(fs.readFileSync(f, "utf8")); if (j.fiches.length < 5 || !j.tournees.length) erreurs.push("export JSON incomplet"); }
+  }
+  // Suppression : le nom doit être tapé, puis deux confirmations.
+  await page.click("#zone-suppr summary"); await page.fill("#del-nom", "In'pact");
+  await clic('[data-act="supprimerEntreprise"]'); await clic('[data-act="supprimerEntreprise"]');
+  await page.waitForSelector("text=Votre compte et ses données ont été supprimés", { timeout: 10000 });
+  await page.goto("http://localhost:8765/admin/"); await page.waitForSelector(".pday");
 
   // Chauffeur (téléphone)
   const tel = await ctx.newPage(); await tel.setViewportSize({ width: 390, height: 844 });
@@ -116,6 +133,23 @@ const erreurs = [];
   await v.goto("http://localhost:8765/"); await v.screenshot({ path: `${SORTIE}/20-vitrine.png`, fullPage: true });
   await v.setViewportSize({ width: 390, height: 844 }); await v.reload(); await v.screenshot({ path: `${SORTIE}/21-vitrine-mobile.png` });
   await v.goto("http://localhost:8765/connexion.html?o=inscription"); await v.screenshot({ path: `${SORTIE}/22-inscription.png` });
+  if (envoisPosthog) erreurs.push(`PostHog appelé sans consentement (${envoisPosthog} requêtes)`);
+  // Bandeau cookies : visiteur neuf, rien n'est envoyé avant l'accord.
+  const c2 = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await c2.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  let ph2 = 0; await c2.route(/posthog\.com/, (r) => { ph2++; r.fulfill({ body: "{}", contentType: "application/json" }); });
+  const n = await c2.newPage(); n.on("pageerror", (e) => erreurs.push("cookies " + e.message));
+  await n.goto("http://localhost:8765/?cookies=neuf"); await n.waitForSelector("#tp-cookies");
+  await n.waitForTimeout(500); if (ph2 || (await n.evaluate(() => !!window.posthog))) erreurs.push("PostHog chargé avant l'accord");
+  await n.screenshot({ path: `${SORTIE}/23-bandeau-cookies.png` });
+  await n.click('[data-suivi="oui"]'); await n.waitForFunction(() => window.posthog && window.posthog.__loaded, null, { timeout: 10000 });
+  await n.evaluate(() => Suivi.evenement("test_e2e")); await n.waitForTimeout(1500);
+  if (!ph2) erreurs.push("PostHog n'envoie rien après l'accord");
+  await n.reload(); await n.waitForTimeout(400); if (await n.$("#tp-cookies")) erreurs.push("bandeau réaffiché après le choix");
+  await n.click('a[href="#cookies-choix"]'); await n.click('[data-suivi="non"]');
+  if (await n.evaluate(() => Object.keys(localStorage).some((k) => /^ph_/.test(k)) || /ph_/.test(document.cookie))) erreurs.push("traces PostHog restées après refus");
+  console.log("PostHog : requêtes après accord =", ph2);
+  await c2.close();
   await b.close(); srv.close();
   console.log(erreurs.length ? "ERREURS :\n" + erreurs.join("\n") : "parcours : OK (aucune erreur JavaScript)");
   process.exit(erreurs.length ? 1 : 0);

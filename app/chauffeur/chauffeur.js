@@ -110,7 +110,7 @@ document.addEventListener("click",async e=>{
   case "login":{const v=$("#pin").value.trim();if(!v){toast("Tapez votre code.");return}
    const {data,error}=await sb.rpc("chauffeur_connexion",{p_code_entreprise:S.ent,p_chauffeur:S.pick,p_code:v});
    if(error){toast(error.message,4000);return}if(!data){toast("Code incorrect");$("#pin").value="";return}
-   S.jeton=data;LS.set("ch-jeton",data);S.charge=false;render();await charger();break}
+   S.jeton=data;LS.set("ch-jeton",data);Suivi.evenement("chauffeur_connexion");S.charge=false;render();await charger();break}
   case "logout":go(deconnecter);break;
   case "open":go(()=>{S.tour=el.dataset.id;S.mode="un"});break;
   case "home":go(()=>{S.tour=null;S.past=false});charger();break;
@@ -120,7 +120,7 @@ document.addEventListener("click",async e=>{
   case "next":if(t.i<seq(t).length-1){t.i++;noterEtape(t)}render();break;
   case "goto":t.i=+el.dataset.i;noterEtape(t);render();if(S.mode==="un")scrollTo({top:0,behavior:"smooth"});break;
   case "mark":{const id=el.dataset.id,v=el.dataset.v,adv=!!el.dataset.adv;
-   if(t.st[id]===v&&!adv)delete t.st[id];else t.st[id]=v;
+   if(t.st[id]===v&&!adv)delete t.st[id];else{t.st[id]=v;Suivi.evenement("arret_marque",{resultat:v})}
    if(adv&&t.i<seq(t).length-1){t.i++;toast(v==="ok"?"Fait. Étape suivante":"Pas fait. Étape suivante")}
    else if(adv&&Object.keys(t.st).length===seq(t).length)toast("Toutes les étapes sont traitées");
    pousser({t:t.id,a:id,v:t.st[id]||"",e:t.i});render();break}

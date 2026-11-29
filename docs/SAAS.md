@@ -47,14 +47,40 @@ Pour l'activer :
 1. Dans Stripe : produit « Tournée PAV », prix récurrent 9,90 € par mois, puis un **Payment Link** pour ce prix (moyens de paiement : carte, prélèvement SEPA). Activer le **portail client**.
 2. Dans `app/lib/config.js` : `paiement.lienAbonnement` = l'adresse du Payment Link, `paiement.lienGestion` = l'adresse de connexion au portail client.
 3. Déployer le webhook `supabase/functions/stripe-webhook` (secrets `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`), et l'ajouter dans Stripe avec les événements `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+4. Déployer la fonction `supabase/functions/compte` (`--no-verify-jwt`, même secret `STRIPE_SECRET_KEY`). Dans le portail client Stripe, autoriser la résiliation « à la fin de la période » et l'historique des factures.
 
 Le Payment Link reçoit `client_reference_id` = l'entreprise ; le webhook le recopie dans les métadonnées de l'abonnement Stripe puis appelle `activer_abonnement` (clé service). Abonnement actif → accès ouvert ; impayé → données en lecture seule ; résilié → accès jusqu'à la fin de la période payée.
+
+## Résiliation
+
+Onglet **Compte** de l'espace bureau, sans passer par un e-mail ni un formulaire :
+- **Résilier l'abonnement** (deux touches) : la fonction `compte` passe l'abonnement Stripe en `cancel_at_period_end`. L'accès reste complet jusqu'à la fin du mois payé, puis passe en lecture seule.
+- **Reprendre l'abonnement** tant que la période n'est pas finie.
+- **Paiement et factures** : portail client Stripe ouvert directement sur le bon client (pas de lien générique).
+- Si la fonction n'est pas déployée, le bouton retombe sur `CONFIG.paiement.lienGestion`.
+
+## RGPD
+
+- **Rôles** : responsable de traitement pour les comptes, l'abonnement et la mesure d'audience ; **sous-traitant** pour les fiches clients, chauffeurs et équipiers (clause article 28 dans `cgv.html#sous-traitance`).
+- **Droits dans l'appli** (onglet Compte) : export complet Excel et JSON (accès, portabilité), suppression de l'entreprise par le propriétaire (arrête l'abonnement Stripe tout de suite, efface toutes les données en cascade puis le compte), suppression de son propre compte par un administrateur, choix des cookies.
+- **Conservation** (`0004_rgpd.sql`, `purger_donnees()` chaque nuit par pg_cron) : entreprise sans accès depuis 6 mois effacée (jamais un accès offert), compte orphelin inactif depuis 6 mois effacé, sessions chauffeur et invitations expirées effacées. Les factures restent chez Stripe (10 ans).
+- **Minimisation** : notes internes et e-mails des clients jamais envoyés aux chauffeurs ; seules les positions partent vers le routage ; documents lus dans le navigateur.
+- **Sans tiers inutile** : polices auto-hébergées (`app/vendor/fonts`), plus d'appel à Google Fonts.
+- **Pages** : `confidentialite.html` (finalités, bases légales, sous-traitants et lieux, durées, cookies, droits), `cgv.html` (résiliation, fin d'accès, sous-traitance), `mentions.html`.
+- Reste à remplir par l'éditeur : raison sociale, SIREN, adresse, e-mail de contact (champs surlignés).
+
+## Suivi (PostHog)
+
+- Projet PostHog existant (organisation Muti, serveurs UE) ; les événements portent `app = tournee-pav` et `espace = site | bureau | chauffeur` pour les séparer. Clé publique dans `CONFIG.posthog`.
+- `app/lib/suivi.js` : **rien n'est chargé avant l'accord** (bandeau Accepter / Refuser, choix gardé 6 mois, lien « Cookies » pour changer d'avis ; refuser efface les traces `ph_`).
+- Réglages : aucun texte de page ni attribut capturé (`mask_all_text`, `mask_all_element_attributes`), pas d'enregistrement de session, URL sans paramètres ni ancre (les liens de connexion y portent des jetons), identifiant technique Supabase au lieu de l'e-mail, IP anonymisées côté projet, erreurs JavaScript capturées.
+- Événements métier : `inscription`, `connexion_bureau`, `entreprise_creee`, `import_documents`, `import_excel`, `tournee_enregistree`, `tournee_envoyee`, `abonnement_clic`, `abonnement_resilie`, `abonnement_repris`, `donnees_exportees`, `entreprise_supprimee`, `chauffeur_connexion`, `arret_marque`.
 
 ## Tests
 
 ```bash
 node tests/test_optimise.mjs          # ordre de passage, fin à la déchetterie
 node tests/test_lecture.cjs           # lecture des fiches et import Excel
-tests/sql/run.sh                      # migrations et règles d'accès sur un Postgres local
-node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur dans Chromium (base simulée)
+tests/sql/run.sh                      # migrations, règles d'accès et purge RGPD sur un Postgres local
+node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur, export, suppression, bandeau cookies (Chromium, base simulée)
 ```

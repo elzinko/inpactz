@@ -7,8 +7,7 @@
 <meta name="description" content="Connexion à l'espace bureau Tournée PAV.">
 <meta name="theme-color" content="#0f6b4f">
 <link rel="icon" href="/icone.svg">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="/lib/commun.css">
 <style>
 body{--sp:var(--accent);--sp-ink:var(--accent-ink);display:flex;flex-direction:column;min-height:100%}
@@ -57,9 +56,10 @@ footer a{color:inherit}
   </form>
  </div>
 </div>
-<footer><a href="/mentions.html">Mentions légales</a> · <a href="/confidentialite.html">Confidentialité</a> · <a href="/cgv.html">CGV</a></footer>
+<footer><a href="/mentions.html">Mentions légales</a> · <a href="/confidentialite.html">Confidentialité</a> · <a href="/cgv.html">CGV</a> · <a href="#cookies-choix">Cookies</a></footer>
 <script src="/vendor/supabase/supabase.js"></script>
 <script src="/lib/config.js"></script>
+<script src="/lib/suivi.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const sb=CONFIG.supabaseUrl?supabase.createClient(CONFIG.supabaseUrl,CONFIG.supabaseCle):null;
@@ -74,8 +74,8 @@ const traduire=e=>{const m=e.message||String(e);
  if(/already registered|already exists/i.test(m))return"Un compte existe déjà avec cet e-mail. Connectez-vous.";if(/Password should/i.test(m))return"Mot de passe trop court (8 caractères minimum).";
  if(/rate limit/i.test(m))return"Trop de tentatives. Réessayez dans quelques minutes.";return m};
 async function envoyer(e,fn){e.preventDefault();if(!sb){msg("Service pas encore configuré.");return}const b=e.target.querySelector("[type=submit]");b.disabled=true;try{await fn()}catch(err){msg(traduire(err))}finally{b.disabled=false}}
-$("#f-connexion").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#c-email").value.trim(),password:$("#c-mdp").value});if(error)throw error;location.replace(suite)});
-$("#f-inscription").onsubmit=e=>envoyer(e,async()=>{const {data,error}=await sb.auth.signUp({email:$("#i-email").value.trim(),password:$("#i-mdp").value,options:{emailRedirectTo:location.origin+"/admin/"}});if(error)throw error;
+$("#f-connexion").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#c-email").value.trim(),password:$("#c-mdp").value});if(error)throw error;Suivi.evenement("connexion_bureau");location.replace(suite)});
+$("#f-inscription").onsubmit=e=>envoyer(e,async()=>{const {data,error}=await sb.auth.signUp({email:$("#i-email").value.trim(),password:$("#i-mdp").value,options:{emailRedirectTo:location.origin+"/admin/"}});if(error)throw error;Suivi.evenement("inscription");
  if(data.session)location.replace("/admin/");else{onglet("connexion");$("#c-email").value=$("#i-email").value;msg("Compte créé. Ouvrez le lien reçu par e-mail pour l'activer, puis connectez-vous.",true)}});
 $("#f-oubli").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.resetPasswordForEmail($("#o-email").value.trim(),{redirectTo:location.origin+"/connexion.html"});if(error)throw error;msg("Si un compte existe avec cet e-mail, le lien vient de partir.",true)});
 $("#f-nouveau").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.updateUser({password:$("#n-mdp").value});if(error)throw error;location.replace("/admin/")});

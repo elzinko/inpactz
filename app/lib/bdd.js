@@ -32,3 +32,19 @@ async function sauver(table,o){const {error}=await sb.from(table).upsert(ligne(t
 async function sauverPlusieurs(table,os){if(!os.length)return;for(let i=0;i<os.length;i+=500){const {error}=await sb.from(table).upsert(os.slice(i,i+500).map(o=>ligne(table,o)));if(error)throw error}}
 async function supprimer(table,ids){ids=[].concat(ids);if(!ids.length)return;const {error}=await sb.from(table).delete().in("id",ids);if(error)throw error}
 async function sauverEntreprise(ch){const {error}=await sb.from("entreprises").update(ch).eq("id",EID());if(error)throw error;Object.assign(COMPTE.entreprise,ch)}
+
+/** Actions serveur du compte (fonction Edge « compte ») : résiliation, portail, suppression. */
+async function actionServeur(action,extra){
+ const {data,error}=await sb.functions.invoke("compte",{body:{action,...(extra||{})}});
+ if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erreur)m=j.erreur}catch(e){}
+  if(/Failed to send|Failed to fetch|NetworkError|not found|404/i.test(m))m="Service momentanément indisponible. Réessayez, ou écrivez-nous"+(CONFIG.contact?" à "+CONFIG.contact:"")+".";
+  throw new Error(m)}
+ return data}
+
+/** Export complet des données de l'entreprise (droit d'accès et de portabilité). */
+function exportDonnees(){const e=COMPTE.entreprise;
+ return{format:"tournee-pav/1",exporte_le:new Date().toISOString(),
+  entreprise:{nom:e.nom,code:e.code,depot_adresse:e.depot_adresse,depot_lat:e.depot_lat,depot_lon:e.depot_lon,vehicule:e.vehicule,cree_le:e.cree_le},
+  abonnement:COMPTE.abonnement&&{offre:COMPTE.abonnement.offre,statut:COMPTE.abonnement.statut,fin_essai:COMPTE.abonnement.fin_essai,fin_periode:COMPTE.abonnement.fin_periode},
+  fiches:F,chauffeurs:CH,equipiers:EQ,camions:CAM,dechetteries:DECH,
+  tournees:TOURS.map(t=>({id:t.id,date:t.date||null,chauffeur:t.ch||null,camion:t.cam||null,equipiers:t.eq,dechetterie:t.dech||null,arrets:t.ids,envoyee:t.envoyee,prog:t.prog,statuts:t.st,etape:t.i}))}}

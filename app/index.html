@@ -11,8 +11,7 @@
 <meta property="og:type" content="website">
 <link rel="icon" href="/icone.svg">
 <link rel="apple-touch-icon" href="/icone-180.png">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="/lib/commun.css">
 <style>
 body{--sp:var(--accent);--sp-ink:var(--accent-ink);font-size:16px}
@@ -177,7 +176,10 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto}
 </div></section>
 </main>
 
-<footer><div class="w"><span>© <span id="an">2026</span> Tournée PAV</span><nav><a href="/mentions.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a><a href="/cgv.html">Conditions générales</a><a href="/connexion.html">Espace bureau</a></nav></div></footer>
-<script>document.getElementById("an").textContent=new Date().getFullYear()</script>
+<footer><div class="w"><span>© <span id="an">2026</span> Tournée PAV</span><nav><a href="/mentions.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a><a href="/cgv.html">Conditions générales</a><a href="#cookies-choix">Cookies</a><a href="/connexion.html">Espace bureau</a></nav></div></footer>
+<script>document.getElementById("an").textContent=new Date().getFullYear();
+if(new URLSearchParams(location.search).get("compte")==="supprime"){const m=document.createElement("p");m.setAttribute("role","status");m.style.cssText="margin:0;padding:12px 16px;text-align:center;background:var(--ok-bg);color:var(--ok);font-weight:600";m.textContent="Votre compte et ses données ont été supprimés. Merci d'avoir utilisé Tournée PAV.";document.body.prepend(m);history.replaceState(null,"","/")}</script>
+<script src="/lib/config.js"></script>
+<script src="/lib/suivi.js"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@ function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.e
  <div class="card"><h3>Abonnement</h3>
   <div class="between"><b style="font:700 1.3rem var(--f-display);text-transform:uppercase">${esc(st.titre)}</b><span class="chip ${st.cls}">${a?esc(a.offre==="offert"?"Offert":a.offre==="pro"?"Pro":"Essai"):"—"}</span></div>
   <p class="small muted">${esc(st.detail)}</p>
-  ${a&&a.offre!=="offert"?(a.statut==="actif"||a.statut==="annule"||a.statut==="impaye")&&CONFIG.paiement.lienGestion?`<button class="btn" data-act="gerer">Gérer mon abonnement</button>`:a.statut!=="actif"?`<button class="btn pri" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button>`:"":""}
+  ${boutonsAbonnement(a)}
  </div>
  <div class="card"><h3>Entreprise</h3>${fl("a-nom","Nom",e.nom)}
   <div class="infos" style="background:var(--surface2);border-radius:8px;padding:10px 12px"><span class="small muted">Code entreprise pour les chauffeurs</span><br><b class="mono" style="font-size:1.3rem">${esc(e.code)}</b></div>
@@ -48,22 +48,67 @@ function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.e
  <div class="card"><h3>Administrateurs</h3><p class="small">${COMPTE.membres} compte${COMPTE.membres>1?"s":""} administrateur${COMPTE.membres>1?"s":""}.</p>
   ${S.invite?`<p class="note">Code d'invitation, valable 7 jours et une seule fois : <b class="mono">${esc(S.invite)}</b>. La personne crée son compte puis choisit « J'ai un code d'accès ».</p>`:""}
   <button class="btn sm" style="align-self:flex-start" data-act="inviter">${I.plus}Inviter un administrateur</button></div>
+ <div class="card"><h3>Vos données</h3><p class="small muted">Vous pouvez récupérer toutes les données de l'entreprise à tout moment, même sans abonnement. Sans accès depuis 6 mois, elles sont effacées automatiquement.</p>
+  <div class="row"><button class="btn sm" data-act="exportXlsx">${I.dl}Exporter (Excel)</button><button class="btn sm" data-act="exportJson">Exporter (JSON)</button></div>
+  <p class="small"><a href="/confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a> · <a href="#" data-cookies>Cookies : gérer mes choix</a></p>
+  <details class="small" id="zone-suppr"><summary style="color:var(--bad)">${COMPTE.role==="proprietaire"?"Supprimer l'entreprise et toutes ses données":"Supprimer mon compte"}</summary>
+   ${COMPTE.role==="proprietaire"?`<p>L'abonnement s'arrête tout de suite, puis l'entreprise, ses fiches, tournées, chauffeurs, équipiers, camions et déchetteries sont effacés définitivement, ainsi que votre compte. Exportez d'abord ce que vous voulez garder.</p>
+   <label class="f">Pour confirmer, tapez le nom de l'entreprise : <b>${esc(e.nom)}</b><input type="text" id="del-nom" autocomplete="off"></label>
+   <button class="btn sm" style="color:var(--bad);border-color:var(--bad)" data-act="supprimerEntreprise" ${S.busy?"disabled":""}>Supprimer définitivement</button>`
+   :`<p>Votre compte administrateur est effacé. Les données de l'entreprise restent en place pour les autres administrateurs.</p>
+   <button class="btn sm" style="color:var(--bad);border-color:var(--bad)" data-act="supprimerMoi" ${S.busy?"disabled":""}>Supprimer mon compte</button>`}
+  </details></div>
  <div class="card"><h3>Sur le téléphone</h3><p class="small">L'appli s'installe comme un raccourci sur l'écran d'accueil, sans passer par un store.</p>
   ${INSTALL?`<button class="btn" style="align-self:flex-start" data-act="installer">${I.upload}Installer l'appli</button>`:`<p class="small muted">Android (Chrome) : menu ⋮ puis « Ajouter à l'écran d'accueil ». iPhone (Safari) : bouton Partager puis « Sur l'écran d'accueil ».</p>`}</div>
  </div></div>
  <div class="sticky-actions"><span class="grow"></span><button class="btn pri" data-act="saveCompte" ${S.busy?"disabled":""}>Enregistrer</button></div>`}
 
+/** Boutons de l'abonnement : s'abonner, résilier, reprendre, paiement et factures. */
+function boutonsAbonnement(a){if(!a||a.offre==="offert")return"";
+ const stripe=a.fournisseur==="stripe"&&a.ref_abonnement,srv=CONFIG.fonctions&&stripe,b=[];
+ if(a.statut==="essai"||(a.statut==="annule"&&!COMPTE.acces)||!stripe)b.push(`<button class="btn pri" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button>`);
+ else{
+  if(a.statut==="actif")b.push(srv?`<button class="btn" data-act="resilier">Résilier l'abonnement</button>`:"");
+  if(a.statut==="annule"&&COMPTE.acces)b.push(srv?`<button class="btn pri" data-act="reprendre">Reprendre l'abonnement</button>`:"");
+  b.push(srv?`<button class="btn ${a.statut==="impaye"?"pri":""}" data-act="portail">${a.statut==="impaye"?"Mettre à jour le paiement":"Paiement et factures"}</button>`
+   :CONFIG.paiement.lienGestion?`<button class="btn" data-act="gerer">Gérer ou résilier l'abonnement</button>`:"")}
+ const note=a.statut==="actif"&&stripe?`<p class="small muted">Sans engagement : la résiliation prend effet à la fin du mois payé, sans frais. Vos données restent exportables.</p>`:"";
+ return `<div class="row">${b.join("")}</div>${note}`}
+
+function telecharger(nom,contenu,type){const u=URL.createObjectURL(contenu instanceof Blob?contenu:new Blob([contenu],{type}));
+ const l=document.createElement("a");l.href=u;l.download=nom;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+const nomFichier=ext=>`${(COMPTE.entreprise.nom||"export").replace(/[^\p{L}\p{N}]+/gu,"-")}-${dateLocale()}.${ext}`;
+async function exporterXlsx(){await chargerScript("/vendor/xlsx/xlsx.full.min.js");const d=exportDonnees(),wb=XLSX.utils.book_new();
+ const fe=x=>({...x,equipiers:(x.equipiers||[]).map(id=>(EQ.find(q=>q.id===id)||{}).nom||id).join(", "),arrets:(x.arrets||[]).length,statuts:JSON.stringify(x.statuts||{})});
+ const feuilles={Fiches:d.fiches.map(({cree,...f})=>({...f,cree})),Chauffeurs:d.chauffeurs,"Équipiers":d.equipiers,Camions:d.camions,"Déchetteries":d.dechetteries,
+  "Tournées":d.tournees.map(t=>({...fe(t),chauffeur:(CH.find(c=>c.id===t.chauffeur)||{}).nom||"",camion:(CAM.find(c=>c.id===t.camion)||{}).nom||"",dechetterie:(DECH.find(x=>x.id===t.dechetterie)||{}).nom||""})),
+  Entreprise:[{...d.entreprise,vehicule:JSON.stringify(d.entreprise.vehicule||{}),offre:d.abonnement&&d.abonnement.offre,statut:d.abonnement&&d.abonnement.statut}]};
+ for(const [n,rows] of Object.entries(feuilles))XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{}]),n);
+ telecharger(nomFichier("xlsx"),new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}))}
+
 const num=id=>{const x=parseFloat(String($("#"+id)?.value||"").replace(",","."));return Number.isFinite(x)?x:null};
 async function actionCompte(a,el){
  switch(a){
-  case "logout":await sb.auth.signOut();location.replace("/connexion.html");return true;
+  case "logout":Suivi.oublier();await sb.auth.signOut();location.replace("/connexion.html");return true;
+  case "exportJson":telecharger(nomFichier("json"),JSON.stringify(exportDonnees(),null,1),"application/json");Suivi.evenement("donnees_exportees",{format:"json"});return true;
+  case "exportXlsx":try{await exporterXlsx();Suivi.evenement("donnees_exportees",{format:"xlsx"})}catch(e){toast(messageErreur(e),4500)}return true;
+  case "resilier":{if(!deuxFois("resil","Touchez encore « Résilier » pour confirmer. L'accès reste ouvert jusqu'à la fin du mois payé."))return true;
+   S.busy=true;render();try{const r=await actionServeur("resilier");await chargerCompte();Suivi.evenement("abonnement_resilie");
+    toast(r&&r.fin_periode?`Abonnement résilié. Accès jusqu'au ${new Date(r.fin_periode).toLocaleDateString("fr-FR")}.`:"Abonnement résilié.",5000)}catch(e){toast(messageErreur(e),5000)}finally{S.busy=false;render()}return true}
+  case "reprendre":S.busy=true;render();try{await actionServeur("reprendre");await chargerCompte();Suivi.evenement("abonnement_repris");toast("Abonnement repris. Merci !")}catch(e){toast(messageErreur(e),5000)}finally{S.busy=false;render()}return true;
+  case "portail":{const w=window.open("about:blank","_blank");try{const r=await actionServeur("portail",{retour:location.origin+"/admin/"});if(w)w.location=r.url;else location.href=r.url}catch(e){if(w)w.close();toast(messageErreur(e),5000)}return true}
+  case "supprimerEntreprise":{const v=($("#del-nom")||{}).value||"";if(v.trim().toLowerCase()!==COMPTE.entreprise.nom.trim().toLowerCase()){toast("Tapez exactement le nom de l'entreprise pour confirmer.",4000);return true}
+   if(!deuxFois("delEnt","Dernière confirmation : touchez encore « Supprimer définitivement »."))return true;
+   S.busy=true;render();try{await actionServeur("supprimer_entreprise",{confirmation:v});Suivi.evenement("entreprise_supprimee");Suivi.oublier();await sb.auth.signOut().catch(()=>{});location.replace("/?compte=supprime")}catch(e){S.busy=false;render();toast(messageErreur(e),5000)}return true}
+  case "supprimerMoi":{if(!deuxFois("delMoi","Touchez encore « Supprimer mon compte » pour confirmer."))return true;
+   S.busy=true;render();try{await actionServeur("supprimer_moi");Suivi.oublier();await sb.auth.signOut().catch(()=>{});location.replace("/?compte=supprime")}catch(e){S.busy=false;render();toast(messageErreur(e),5000)}return true}
   case "oCreer":{const nom=$("#o-nom").value.trim(),adr=$("#o-depot").value.trim();if(!nom){toast("Indiquez le nom de l'entreprise.");return true}
    S.busy=true;render();try{let p=null;if(adr){try{p=await geocoder(adr)}catch(e){}}
     const {error}=await sb.rpc("creer_entreprise",{p_nom:nom,p_depot_adresse:adr,p_lat:p?p.lat:null,p_lon:p?p.lon:null});if(error)throw error;
-    await recharger();S.view=aPos(DEPOT)?"planning":"compte";toast("Entreprise créée. Bon essai !")}catch(e){toast(messageErreur(e),4500)}finally{S.busy=false;render()}return true}
+    await recharger();Suivi.identifier(S.uid,EID(),"essai");Suivi.evenement("entreprise_creee");S.view=aPos(DEPOT)?"planning":"compte";toast("Entreprise créée. Bon essai !")}catch(e){toast(messageErreur(e),4500)}finally{S.busy=false;render()}return true}
   case "oCode":{const c=$("#o-code").value.trim();if(!c){toast("Indiquez le code.");return true}
    S.busy=true;render();try{const {error}=await sb.rpc("utiliser_code_acces",{p_code:c});if(error)throw error;await recharger();S.view="planning";toast(`Bienvenue chez ${COMPTE.entreprise.nom}`)}catch(e){toast(messageErreur(e),4500)}finally{S.busy=false;render()}return true}
-  case "sAbonner":if(!Facturation.sAbonner(EID(),S.email))toast("Le paiement en ligne arrive très bientôt. En attendant, votre accès reste ouvert.",5000);return true;
+  case "sAbonner":Suivi.evenement("abonnement_clic",{statut:COMPTE.abonnement&&COMPTE.abonnement.statut});if(!Facturation.sAbonner(EID(),S.email))toast("Le paiement en ligne arrive très bientôt. En attendant, votre accès reste ouvert.",5000);return true;
   case "gerer":Facturation.gerer();return true;
   case "installer":if(INSTALL){INSTALL.prompt();INSTALL=null;render()}return true;
   case "copierLien":{const t=`Appli chauffeur ${CONFIG.marque} : ${lienChauffeur()}\nCode entreprise : ${COMPTE.entreprise.code}\nTon code personnel te sera donné par le bureau.`;
@@ -84,9 +129,10 @@ async function actionCompte(a,el){
  if(!sb){$("#main").innerHTML=`<div class="empty">Service pas encore configuré (lib/config.js).</div>`;return}
  const {data:{session}}=await sb.auth.getSession();
  if(!session){location.replace("/connexion.html?suite="+encodeURIComponent(location.pathname));return}
- S.email=session.user.email;
+ S.email=session.user.email;S.uid=session.user.id;
  $("#main").innerHTML=`<div class="empty">Chargement…</div>`;
  try{await chargerCompte();if(COMPTE)await chargerTout()}catch(e){$("#main").innerHTML=`<div class="empty">Impossible de charger les données : ${esc(messageErreur(e))}. <button class="btn sm" onclick="location.reload()">Réessayer</button></div>`;return}
+ Suivi.identifier(S.uid,COMPTE?EID():null,COMPTE&&COMPTE.abonnement?COMPTE.abonnement.offre:null);
  if(COMPTE&&!aPos(DEPOT))S.view="compte";
  render();
  sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT")location.replace("/connexion.html")});

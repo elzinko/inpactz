@@ -77,6 +77,7 @@
           signInWithPassword: () => ok({}), signUp: () => ok({ session: null }),
         },
         from: (t) => new Q(t),
+        functions: { invoke: (n, { body }) => { window.__fonctions = (window.__fonctions || []).concat([{ n, ...body }]); return ok({ ok: true }); } },
         rpc: (n, a) => { try { return ok(rpc[n](a || {})); } catch (e) { return Promise.resolve({ data: null, error: { message: e.message } }); } },
       };
     },

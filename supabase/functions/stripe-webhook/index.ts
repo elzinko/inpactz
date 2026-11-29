@@ -37,6 +37,8 @@ async function appliquer(entreprise: string, s: Stripe.Subscription) {
     p_ref_client: typeof s.customer === "string" ? s.customer : s.customer.id,
     p_ref_abonnement: s.id, p_fin_periode: finPeriode(s),
   });
+  // Entreprise supprimée entre-temps (suppression du compte) : rien à mettre à jour.
+  if (error && /entreprise inconnue/.test(error.message)) return;
   if (error) throw error;
 }
 

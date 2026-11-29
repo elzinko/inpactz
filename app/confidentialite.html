@@ -6,8 +6,7 @@
 <title>Confidentialité · Tournée PAV</title>
 <meta name="theme-color" content="#0f6b4f">
 <link rel="icon" href="/icone.svg">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="/lib/commun.css">
 <style>
 body{--sp:var(--accent);--sp-ink:var(--accent-ink);font-size:16px}body::before{display:none}
@@ -15,25 +14,76 @@ body{--sp:var(--accent);--sp-ink:var(--accent-ink);font-size:16px}body::before{d
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 1.3rem/1 var(--f-display);text-transform:uppercase}.logo img{width:30px}
 h1{font:700 2.4rem/1 var(--f-display);text-transform:uppercase;margin:18px 0 4px}
 h2{font-size:1.25rem;margin-top:14px}p,li{color:var(--muted);max-width:70ch}a{color:var(--accent)}
+table.t{width:100%;display:block;overflow-x:auto;border-collapse:collapse;font-size:.92rem}table.t th,table.t td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top;color:var(--muted)}table.t th{color:var(--ink)}
+.mono{font-family:var(--f-mono)}
 .todo{background:var(--warn-bg);color:var(--warn);border-radius:4px;padding:0 4px}
 </style>
 </head>
 <body><div class="w">
 <a class="logo" href="/"><img src="/icone.svg" alt="">Tournée PAV</a>
 <h1>Confidentialité</h1>
+<p class="small">Dernière mise à jour : 29 novembre 2026.</p>
 
-<p>Cette page explique quelles données le service traite et pourquoi. Responsable du traitement : <span class="todo">[Raison sociale]</span>, <span class="todo">[adresse e-mail de contact]</span>.</p>
-<h2>Données traitées</h2>
-<ul><li>Compte administrateur : adresse e-mail et mot de passe (chiffré), pour vous connecter.</li>
-<li>Données de vos clients que vous saisissez ou importez : nom, prénom, téléphone, e-mail, adresse, informations d'accès. Vous en restez responsable ; nous les traitons pour votre compte, uniquement pour faire fonctionner le service.</li>
-<li>Chauffeurs et équipiers : nom, téléphone, code d'accès.</li>
-<li>Abonnement : état de l'abonnement et références transmises par le prestataire de paiement. Nous ne voyons jamais vos coordonnées bancaires.</li></ul>
+<p>Cette page explique quelles données personnelles Tournée PAV traite, pourquoi, combien de temps, et comment exercer vos droits (Règlement général sur la protection des données, « RGPD », et loi Informatique et Libertés).</p>
+
+<h2>Qui est responsable ?</h2>
+<p><span class="todo">[Raison sociale]</span>, <span class="todo">[adresse du siège]</span>, contact : <span class="todo">[adresse e-mail]</span>.</p>
+<ul><li>Pour les comptes administrateurs, l'abonnement et la mesure d'audience, nous sommes <b>responsable de traitement</b>.</li>
+<li>Pour les données que vous saisissez sur vos clients, chauffeurs et équipiers, <b>c'est votre entreprise qui est responsable de traitement</b> : nous agissons comme <b>sous-traitant</b>, uniquement sur vos instructions et pour faire fonctionner le service (voir l'article « Sous-traitance » des <a href="/cgv.html#sous-traitance">conditions générales</a>).</li></ul>
+
+<h2>Données traitées, finalités et bases légales</h2>
+<table class="t"><thead><tr><th>Données</th><th>Pourquoi</th><th>Base légale</th></tr></thead><tbody>
+<tr><td>Compte administrateur : e-mail, mot de passe (haché), dates de connexion</td><td>Vous connecter, sécuriser le compte</td><td>Exécution du contrat</td></tr>
+<tr><td>Clients de votre entreprise : nom, prénom, téléphone, e-mail, adresse, position, informations d'accès, notes internes</td><td>Préparer et suivre les tournées</td><td>Pour votre compte (sous-traitance)</td></tr>
+<tr><td>Chauffeurs et équipiers : nom, téléphone, code personnel</td><td>Leur donner accès à leurs tournées</td><td>Pour votre compte (sous-traitance)</td></tr>
+<tr><td>Abonnement : statut, échéances, références du prestataire de paiement</td><td>Facturer, gérer la résiliation</td><td>Exécution du contrat, obligations comptables</td></tr>
+<tr><td>Mesure d'audience et erreurs techniques : pages vues, clics (sans texte), erreurs, type d'appareil, identifiant technique du compte</td><td>Améliorer le service, corriger les erreurs</td><td>Votre consentement</td></tr>
+</tbody></table>
+<p>Nous ne vendons aucune donnée et n'en faisons aucun usage publicitaire. Aucune décision automatisée n'est prise à votre sujet.</p>
+
 <h2>Traitements sur votre appareil</h2>
-<p>La lecture des photos et des PDF se fait dans votre navigateur. Les documents importés ne sont pas envoyés sur nos serveurs ; seuls les champs que vous enregistrez le sont.</p>
-<h2>Services tiers</h2>
-<p>Pour placer les adresses et calculer les itinéraires, les coordonnées des arrêts (sans nom ni téléphone) sont envoyées à la Base Adresse Nationale et au serveur de routage Valhalla. Les fonds de carte sont chargés depuis OpenStreetMap.</p>
-<h2>Durée et droits</h2>
-<p>Les données sont conservées tant que le compte est actif, puis supprimées sur demande ou <span class="todo">[délai]</span> après la fin de l'abonnement. Vous pouvez demander l'accès, la rectification ou la suppression de vos données en écrivant à <span class="todo">[adresse e-mail]</span>, et saisir la CNIL.</p>
+<p>La lecture des photos et des PDF de fiches se fait dans votre navigateur. Les documents importés ne sont pas envoyés sur nos serveurs : seuls les champs que vous enregistrez le sont. Les polices de caractères sont servies par notre site, sans appel à un service tiers.</p>
+
+<h2>Qui reçoit les données ? (sous-traitants)</h2>
+<table class="t"><thead><tr><th>Prestataire</th><th>Rôle</th><th>Lieu</th></tr></thead><tbody>
+<tr><td>Supabase Inc.</td><td>Base de données et comptes</td><td>Union européenne (Paris)</td></tr>
+<tr><td>Vercel Inc.</td><td>Hébergement des pages du site (aucune donnée de fiches stockée)</td><td>Réseau mondial, société aux États-Unis : clauses contractuelles types et cadre UE–États-Unis</td></tr>
+<tr><td>Stripe Payments Europe Ltd</td><td>Paiement de l'abonnement. Nous ne voyons jamais vos coordonnées bancaires.</td><td>Irlande (transferts encadrés par clauses contractuelles types)</td></tr>
+<tr><td>PostHog Inc.</td><td>Mesure d'audience et erreurs, seulement avec votre accord</td><td>Union européenne (Francfort)</td></tr>
+<tr><td>IGN, Base Adresse Nationale</td><td>Trouver la position des adresses (adresse seule, sans nom ni téléphone)</td><td>France</td></tr>
+<tr><td>FOSSGIS e.V. (Valhalla)</td><td>Calcul des itinéraires (positions seules)</td><td>Allemagne</td></tr>
+<tr><td>Fondation OpenStreetMap</td><td>Fonds de carte (votre adresse IP, comme pour tout chargement d'image)</td><td>Royaume-Uni (décision d'adéquation)</td></tr>
+</tbody></table>
+
+<h2>Combien de temps ?</h2>
+<ul><li>Données de l'entreprise (fiches, tournées, équipe) : tant que le compte a un accès. <b>Six mois après la fin de l'accès</b> (essai terminé, abonnement résilié ou impayé), elles sont effacées automatiquement. Vous pouvez les exporter ou les effacer vous-même avant.</li>
+<li>Compte administrateur sans entreprise : effacé après six mois sans connexion.</li>
+<li>Sessions des chauffeurs : 120 jours au plus. Codes d'invitation : 7 jours, puis effacés 30 jours après expiration.</li>
+<li>Factures : 10 ans chez le prestataire de paiement (obligation comptable).</li>
+<li>Mesure d'audience : 12 mois au plus. Votre choix sur les cookies : 6 mois, puis nous vous redemandons.</li>
+<li>Sauvegardes techniques de l'hébergeur de la base : quelques jours au plus, puis écrasées.</li></ul>
+
+<h2>Sécurité</h2>
+<p>Connexions chiffrées (HTTPS), mots de passe hachés, cloisonnement strict entre entreprises au niveau de la base (règles d'accès par ligne), codes chauffeurs bloqués après 5 essais, jetons de session chauffeur stockés sous forme d'empreinte, notes internes jamais envoyées aux téléphones des chauffeurs.</p>
+
+<h2 id="cookies">Cookies et stockage local</h2>
+<table class="t"><thead><tr><th>Nom</th><th>Rôle</th><th>Accord</th></tr></thead><tbody>
+<tr><td><span class="mono">sb-…</span> (stockage local)</td><td>Garder votre session de connexion</td><td>Nécessaire, sans accord</td></tr>
+<tr><td><span class="mono">ch-…</span> (stockage local, appli chauffeur)</td><td>Garder la session du chauffeur et ses tournées hors connexion</td><td>Nécessaire, sans accord</td></tr>
+<tr><td><span class="mono">tp-consentement</span></td><td>Retenir votre choix sur les cookies, 6 mois</td><td>Nécessaire, sans accord</td></tr>
+<tr><td><span class="mono">ph_…</span> (cookie et stockage local)</td><td>Mesure d'audience et erreurs (PostHog, UE), 12 mois</td><td>Seulement si vous acceptez</td></tr>
+</tbody></table>
+<p>Refuser n'a aucune conséquence sur le service. <a href="#cookies-choix">Changer mon choix sur les cookies</a>.</p>
+
+<h2>Vos droits</h2>
+<p>Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation du traitement, vous opposer au traitement, et retirer votre consentement à tout moment. Depuis l'espace bureau, onglet <b>Compte</b>, vous pouvez directement :</p>
+<ul><li>exporter toutes les données de l'entreprise (Excel ou JSON) ;</li>
+<li>résilier l'abonnement ;</li>
+<li>supprimer l'entreprise et toutes ses données, ou seulement votre compte ;</li>
+<li>changer votre choix sur les cookies.</li></ul>
+<p>Pour toute autre demande, écrivez à <span class="todo">[adresse e-mail]</span> : nous répondons sous un mois. Si vous êtes client d'une entreprise utilisatrice, adressez-vous d'abord à elle ; nous l'aiderons à vous répondre. Vous pouvez aussi introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr/fr/plaintes">cnil.fr</a>).</p>
 <p class="small"><a href="/">← Retour à l'accueil</a></p>
-</div></body>
+</div><script src="/lib/config.js"></script>
+<script src="/lib/suivi.js"></script>
+</body>
 </html>
