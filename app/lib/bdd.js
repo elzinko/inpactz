@@ -43,7 +43,7 @@ async function actionServeur(action,extra){
 
 /** Export complet des données de l'entreprise (droit d'accès et de portabilité). */
 function exportDonnees(){const e=COMPTE.entreprise;
- return{format:"tournee-pav/1",exporte_le:new Date().toISOString(),
+ return{format:"itinerez/1",exporte_le:new Date().toISOString(),
   entreprise:{nom:e.nom,code:e.code,depot_adresse:e.depot_adresse,depot_lat:e.depot_lat,depot_lon:e.depot_lon,vehicule:e.vehicule,cree_le:e.cree_le},
   abonnement:COMPTE.abonnement&&{offre:COMPTE.abonnement.offre,statut:COMPTE.abonnement.statut,fin_essai:COMPTE.abonnement.fin_essai,fin_periode:COMPTE.abonnement.fin_periode},
   fiches:F,chauffeurs:CH,equipiers:EQ,camions:CAM,dechetteries:DECH,

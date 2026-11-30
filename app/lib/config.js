@@ -1,7 +1,7 @@
 /* Réglages du service. La clé Supabase « publishable » (ou anon) est publique par nature :
    la sécurité vient des règles d'accès (RLS) de la base. */
 const CONFIG={
- marque:"Tournée PAV",
+ marque:"Itinerez",
  supabaseUrl:"https://lslqvckxsqxpvslfogis.supabase.co",
  supabaseCle:"sb_publishable_rjT-XMGprEeL0Ir4goMNvw_krDLdQnw",
  // Moteur de routage Valhalla (OpenStreetMap, sans clé). Laisser vide : serveur public FOSSGIS.

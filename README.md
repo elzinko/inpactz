@@ -1,4 +1,4 @@
-# Inpact tournées
+# Itinerez
 
 > **Service en ligne (SaaS)** : site vitrine, espace bureau et appli chauffeur dans `app/`, base Supabase dans `supabase/`. Voir [docs/SAAS.md](docs/SAAS.md).
 

@@ -1,4 +1,4 @@
-// Tournée PAV : appli tout embarquée.
+// Itinerez : outil express tout embarqué.
 // Le moteur Rust (pkg/, WebAssembly) lit les fiches, calcule la tournée et produit l'Excel.
 // pdf.js lit les PDF, Tesseract.js fait l'OCR des photos : tout tourne sur l'appareil.
 // Le placement des adresses interroge la Base Adresse Nationale (service public, sans clé).
@@ -608,7 +608,7 @@ function signalerFin(txt) {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  document.title = "Tournée PAV";
+  document.title = "Itinerez";
   if (occupe) prendreVerrou();
   lireTout();
 });

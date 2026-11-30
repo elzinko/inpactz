@@ -1,4 +1,4 @@
--- Tournée PAV : SaaS multi-entreprises.
+-- Itinerez : SaaS multi-entreprises.
 -- Chaque ligne appartient à une entreprise. Les administrateurs (comptes Supabase Auth)
 -- ne voient que les données de leur entreprise (RLS). Les chauffeurs n'ont pas de compte :
 -- ils se connectent avec le code de l'entreprise, leur nom et un code à 4 chiffres,

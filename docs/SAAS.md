@@ -1,4 +1,4 @@
-# Tournée PAV en SaaS
+# Itinerez en SaaS
 
 Service web multi-entreprises, sans appli native : un site vitrine, un espace bureau et une appli chauffeur, installables sur le téléphone (PWA).
 
@@ -56,7 +56,7 @@ Le responsable crée son compte puis choisit « J'ai un code d'accès ». La pos
 Choix de Thomas : Stripe Billing (carte et prélèvement SEPA). L'appli ne dépend pas de Stripe pour autant : `app/lib/facturation.js` ouvre une page de paiement hébergée en y passant l'identifiant de l'entreprise, avec des adaptateurs Stripe, Paddle, Polar ou générique. Tant que `CONFIG.paiement.lienAbonnement` est vide, le bouton « S'abonner » affiche que le paiement en ligne arrive bientôt.
 
 Pour l'activer :
-1. Dans Stripe : produit « Tournée PAV », prix récurrent 9,90 € par mois, puis un **Payment Link** pour ce prix (moyens de paiement : carte, prélèvement SEPA). Activer le **portail client**.
+1. Dans Stripe : produit « Itinerez », prix récurrent 9,90 € par mois, puis un **Payment Link** pour ce prix (moyens de paiement : carte, prélèvement SEPA). Activer le **portail client**.
 2. Dans `app/lib/config.js` : `paiement.lienAbonnement` = l'adresse du Payment Link, `paiement.lienGestion` = l'adresse de connexion au portail client.
 3. Déployer le webhook `supabase/functions/stripe-webhook` (secrets `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`), et l'ajouter dans Stripe avec les événements `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
 4. Déployer la fonction `supabase/functions/compte` (`--no-verify-jwt`, même secret `STRIPE_SECRET_KEY`). Dans le portail client Stripe, autoriser la résiliation « à la fin de la période » et l'historique des factures.
@@ -83,7 +83,7 @@ Onglet **Compte** de l'espace bureau, sans passer par un e-mail ni un formulaire
 
 ## Suivi (PostHog)
 
-- Projet PostHog existant (organisation Muti, serveurs UE) ; les événements portent `app = tournee-pav` et `espace = site | bureau | chauffeur` pour les séparer. Clé publique dans `CONFIG.posthog`.
+- Projet PostHog existant (organisation Muti, serveurs UE) ; les événements portent `app = itinerez` et `espace = site | bureau | chauffeur` pour les séparer. Clé publique dans `CONFIG.posthog`.
 - `app/lib/suivi.js` : **rien n'est chargé avant l'accord** (bandeau Accepter / Refuser, choix gardé 6 mois, lien « Cookies » pour changer d'avis ; refuser efface les traces `ph_`).
 - Réglages : aucun texte de page ni attribut capturé (`mask_all_text`, `mask_all_element_attributes`), pas d'enregistrement de session, URL sans paramètres ni ancre (les liens de connexion y portent des jetons), identifiant technique Supabase au lieu de l'e-mail, IP anonymisées côté projet, erreurs JavaScript capturées.
 - Événements métier : `inscription`, `connexion_bureau`, `entreprise_creee`, `import_documents`, `import_excel`, `tournee_enregistree`, `tournee_envoyee`, `abonnement_clic`, `abonnement_resilie`, `abonnement_repris`, `donnees_exportees`, `entreprise_supprimee`, `chauffeur_connexion`, `arret_marque`.

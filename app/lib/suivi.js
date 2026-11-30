@@ -32,7 +32,7 @@ const Suivi=(()=>{
       for(const k of ["$current_url","$referrer","$initial_referrer","$initial_current_url"])if(p[k]&&p[k]!=="$direct")p[k]=propre(p[k]);
       for(const k of ["$pathname","$initial_pathname"])if(typeof p[k]==="string")p[k]=p[k].split("?")[0];
       delete p.$search_engine;return ev},
-     loaded(ph){ph.register({app:"tournee-pav",espace:espace()});if(ident)appliquerIdent(ph);
+     loaded(ph){ph.register({app:"itinerez",espace:espace()});if(ident)appliquerIdent(ph);
       file.splice(0).forEach(([n,pr])=>ph.capture(n,pr));ok(ph)}
     })};
    document.head.appendChild(s)});
