@@ -102,7 +102,7 @@ const erreurs = [];
     else { const j = JSON.parse(fs.readFileSync(f, "utf8")); if (j.fiches.length < 5 || !j.tournees.length) erreurs.push("export JSON incomplet"); }
   }
   // Suppression : le nom doit être tapé, puis deux confirmations.
-  await page.click("#zone-suppr summary"); await page.fill("#del-nom", "In'pact");
+  await page.click("#zone-suppr summary"); await page.fill("#del-nom", "Collecte Démo");
   await clic('[data-act="supprimerEntreprise"]'); await clic('[data-act="supprimerEntreprise"]');
   await page.waitForSelector("text=Votre compte et ses données ont été supprimés", { timeout: 10000 });
   await page.goto("http://localhost:8765/admin/"); await page.waitForSelector(".pday");
@@ -112,7 +112,7 @@ const erreurs = [];
   tel.on("pageerror", (e) => erreurs.push("chauffeur pageerror " + e.message));
   tel.on("console", (m) => { if (m.type() === "error" && !/favicon|fonts|404|ERR_FAILED/.test(m.text())) erreurs.push("chauffeur console " + m.text()); });
   await tel.goto("http://localhost:8765/chauffeur/");
-  await tel.fill("#ent", "inpact"); await tel.click('[data-act="ent"]');
+  await tel.fill("#ent", "demo-001"); await tel.click('[data-act="ent"]');
   await tel.waitForSelector('[data-act="pick"]'); await tel.click('[data-act="pick"]'); await tel.fill("#pin", "1234");
   await tel.screenshot({ path: `${SORTIE}/10-chauffeur-connexion.png` });
   await tel.click('[data-act="login"]');

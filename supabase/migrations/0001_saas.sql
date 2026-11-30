@@ -8,7 +8,7 @@
 create table public.entreprises (
   id uuid primary key default gen_random_uuid(),
   nom text not null check (length(trim(nom)) between 1 and 120),
-  code text not null unique,                 -- code donné aux chauffeurs (ex. INPACT)
+  code text not null unique,                 -- code donné aux chauffeurs (ex. DUPONT-042)
   depot_adresse text not null default '',
   depot_lat double precision,
   depot_lon double precision,
@@ -39,7 +39,7 @@ create table public.abonnements (
   maj_le timestamptz not null default now()
 );
 
--- Codes d'accès : rejoindre une entreprise existante (accès offert In'pact, invitations).
+-- Codes d'accès : rejoindre une entreprise existante (accès offert, invitations).
 create table public.codes_acces (
   code text primary key,
   entreprise_id uuid not null references public.entreprises on delete cascade,
@@ -227,7 +227,7 @@ begin
   return e;
 end $$;
 
--- Rejoint une entreprise avec un code d'accès (ex. accès offert à In'pact).
+-- Rejoint une entreprise avec un code d'accès (ex. accès offert).
 create or replace function public.utiliser_code_acces(p_code text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare c codes_acces;

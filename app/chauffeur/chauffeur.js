@@ -13,7 +13,7 @@ function render(){
 }
 function login(){
  if(!S.noms)return `<div class="login"><h2>Connexion</h2><p class="lead">Tapez le code de votre entreprise. Le bureau vous l'a donné.</p>
-  <label class="f">Code entreprise<input type="text" id="ent" class="mono" value="${esc(S.ent)}" autocomplete="organization" autocapitalize="characters" placeholder="ex. INPACT" style="text-transform:uppercase;font-size:1.3rem"></label>
+  <label class="f">Code entreprise<input type="text" id="ent" class="mono" value="${esc(S.ent)}" autocomplete="organization" autocapitalize="characters" placeholder="ex. DUPONT-042" style="text-transform:uppercase;font-size:1.3rem"></label>
   <button class="btn pri full" data-act="ent">Continuer</button></div>`;
  return `<div class="login"><h2>Connexion</h2><p class="lead">Choisissez votre nom puis tapez votre code.</p>
  ${S.noms.length?`<div class="people">${S.noms.map(c=>`<button data-act="pick" data-id="${c.id}" aria-pressed="${S.pick===c.id}"><span class="av">${esc(c.nom[0]||"?")}</span>${esc(c.nom)}</button>`).join("")}</div>`:`<div class="empty">Aucun chauffeur dans cette entreprise pour l'instant.</div>`}

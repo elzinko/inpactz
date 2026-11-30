@@ -37,7 +37,19 @@ Fin de tournée à la déchetterie : le solveur résout un circuit fermé dont l
 3. Renseigner `supabaseUrl` et `supabaseCle` (clé *publishable* ou *anon*) dans `app/lib/config.js`.
 4. Déployer `app/` (Vercel : `scripts/deploy-vercel.sh --prod`).
 
-Accès offert In'pact : la migration `0002_inpact.sql` crée l'entreprise In'pact (offre « offert », camions R1, R2, R3, IVECO). Le code d'accès à usage unique qui rattache le compte de la personne d'In'pact est créé directement en base (table `codes_acces`), jamais dans le dépôt. Après création du compte, choisir « J'ai un code d'accès ».
+Offrir l'accès à un client (sans abonnement) : rien dans le dépôt, tout se fait en base avec la clé service ou le SQL Editor.
+
+```sql
+-- 1. L'entreprise, son accès offert et ses camions.
+with e as (insert into entreprises (nom, code, depot_adresse) values ('Nom du client', 'CODE-CLIENT', 'Adresse du dépôt') returning id),
+     a as (insert into abonnements (entreprise_id, offre, statut) select id, 'offert', 'actif' from e)
+insert into camions (entreprise_id, nom) select id, n from e, unnest(array['Camion 1', 'Camion 2']) n;
+-- 2. Un code d'accès à usage unique pour le responsable, à lui transmettre à part.
+insert into codes_acces (code, entreprise_id, role, expire_le)
+select 'CODE-ALEATOIRE', id, 'proprietaire', now() + interval '60 days' from entreprises where code = 'CODE-CLIENT';
+```
+
+Le responsable crée son compte puis choisit « J'ai un code d'accès ». La position du dépôt se corrige dans l'onglet Compte.
 
 ## Paiement : Stripe
 

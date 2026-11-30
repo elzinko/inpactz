@@ -35,16 +35,21 @@ select essai(format('insert into camions (entreprise_id, nom) values (%L, ''X'')
 \if :ok_expire \else \echo 'ÉCHEC : écriture sans abonnement' \quit \endif
 select count(*) = 0 as ok_lecture_expire from fiches \gset
 
--- Code d'accès offert (In'pact).
+-- Code d'accès offert (entreprise créée à la main, comme pour un client à qui on offre l'accès).
 reset role;
-insert into codes_acces (code, entreprise_id, role) select 'INPACT-TEST', id, 'proprietaire' from entreprises where code = 'INPACT';
+do $$ declare e uuid; begin
+  insert into entreprises (nom, code) values ('Offerte', 'OFFERT') returning id into e;
+  insert into abonnements (entreprise_id, offre, statut) values (e, 'offert', 'actif');
+  insert into camions (entreprise_id, nom) values (e, 'C1'), (e, 'C2'), (e, 'C3'), (e, 'C4');
+end $$;
+insert into codes_acces (code, entreprise_id, role) select 'OFFERT-TEST', id, 'proprietaire' from entreprises where code = 'OFFERT';
 set role authenticated;
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000c', false);
-select utiliser_code_acces('inpact-test') is not null as ok_code \gset
+select utiliser_code_acces('offert-test') is not null as ok_code \gset
 select (mon_compte()->'abonnement'->>'offre') = 'offert' and (mon_compte()->>'acces')::boolean as ok_offert \gset
 \if :ok_offert \else \echo 'ÉCHEC accès offert' \quit \endif
 select count(*) = 4 as ok_camions from camions \gset
-\if :ok_camions \else \echo 'ÉCHEC camions In''pact' \quit \endif
+\if :ok_camions \else \echo 'ÉCHEC camions accès offert' \quit \endif
 
 -- Chauffeur : mauvais code, puis bon code ; ne voit que la tournée envoyée/visible, sans notes.
 select set_config('test.uid', '', false);
@@ -88,7 +93,7 @@ insert into auth.users (id, created_at) values ('00000000-0000-0000-0000-0000000
 select purger_donnees() as purge \gset
 select (select count(*) from entreprises where id = :'eb') = 0
    and (select count(*) from entreprises where id = :'ea') = 1
-   and (select count(*) from entreprises where code = 'INPACT') = 1
+   and (select count(*) from entreprises where code = 'OFFERT') = 1
    and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000d') = 0
    and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000b') = 1 as ok_purge \gset
 \if :ok_purge \else \echo 'ÉCHEC purge' :'purge' \quit \endif

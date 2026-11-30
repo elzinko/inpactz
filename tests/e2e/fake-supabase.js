@@ -7,10 +7,10 @@
   function graine() {
     const e = "e-1";
     const db = {
-      entreprises: [{ id: e, nom: "In'pact", code: "INPACT", depot_adresse: "Vernou-la-Celle-sur-Seine", depot_lat: 48.3868, depot_lon: 2.8395, vehicule: null }],
+      entreprises: [{ id: e, nom: "Collecte Démo", code: "DEMO-001", depot_adresse: "Vernou-la-Celle-sur-Seine", depot_lat: 48.3868, depot_lon: 2.8395, vehicule: null }],
       abonnements: [{ entreprise_id: e, offre: "offert", statut: "actif" }],
       membres: [{ entreprise_id: e, user_id: "u-1" }],
-      fiches: [], chauffeurs: [], equipiers: [], camions: ["R1", "R2", "R3", "IVECO"].map((n, i) => ({ id: "k" + i, entreprise_id: e, nom: n, descr: "", immat: "" })),
+      fiches: [], chauffeurs: [], equipiers: [], camions: ["C1", "C2", "C3", "C4"].map((n, i) => ({ id: "k" + i, entreprise_id: e, nom: n, descr: "", immat: "" })),
       dechetteries: [], tournees: [], sessions: [],
     };
     ecrire(db);
@@ -45,7 +45,7 @@
   const rpc = {
     mon_compte() { const db = lire(), e = db.entreprises[0]; return { entreprise: e, role: "proprietaire", abonnement: db.abonnements[0], acces: true, membres: 1 }; },
     inviter_admin() { return "INV-TEST1234"; },
-    chauffeur_noms({ p_code }) { const db = lire(); return p_code === "INPACT" ? db.chauffeurs.map((c) => ({ id: c.id, nom: c.nom })) : []; },
+    chauffeur_noms({ p_code }) { const db = lire(); return p_code === "DEMO-001" ? db.chauffeurs.map((c) => ({ id: c.id, nom: c.nom })) : []; },
     chauffeur_connexion({ p_chauffeur, p_code }) { const db = lire(), c = db.chauffeurs.find((x) => x.id === p_chauffeur); if (!c || c.code !== p_code) return null; const j = "j-" + c.id; db.sessions.push({ j, c: c.id }); ecrire(db); return j; },
     chauffeur_deconnexion() { return null; },
     chauffeur_tournees({ p_jeton }) {
