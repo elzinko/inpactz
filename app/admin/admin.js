@@ -169,7 +169,7 @@ function tedit(){
 /* ---------- chauffeurs ---------- */
 function chauffeurs(){
  const q=S.cq.toLowerCase(),rows=CH.filter(c=>!q||(c.nom+" "+c.tel).toLowerCase().includes(q));
- return `<div class="head"><div><h2>Équipe et camions</h2><p class="lead small">Chaque tournée part avec un camion, un chauffeur et un ou deux équipiers. Seul le chauffeur se connecte à l'appli, avec son nom et son code. Chauffeurs : ${CH.length} sur ${limiteChauffeurs()}.</p></div><div class="row"><button class="btn" data-act="newCam">${I.plus}Camion</button><button class="btn" data-act="newEq">${I.plus}Équipier</button><button class="btn pri" data-act="newCh">${I.plus}Chauffeur</button></div></div>
+ return `<div class="head"><div><h2>Équipe et camions</h2><p class="lead small">Chaque tournée part avec un camion, un chauffeur et un ou deux équipiers. Seul le chauffeur se connecte à l'appli, avec son nom et son code. Chauffeurs : ${CH.length} sur ${limiteChauffeurs()}. Camions : ${CAM.length} sur ${limiteCamions()}.</p></div><div class="row"><button class="btn" data-act="newCam">${I.plus}Camion</button><button class="btn" data-act="newEq">${I.plus}Équipier</button><button class="btn pri" data-act="newCh">${I.plus}Chauffeur</button></div></div>
  <div class="tool"><div class="search">${I.search}<input type="search" id="cq" placeholder="Nom ou téléphone" value="${esc(S.cq)}" autocomplete="off"></div></div>
  <h3>Chauffeurs</h3>
  <div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Téléphone</th><th>Code d'accès</th><th>Tournées à venir</th><th class="hm">Dernière tournée</th></tr></thead>
@@ -348,7 +348,7 @@ document.addEventListener("click",async e=>{
   case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
    await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
   case "dupTour":readTd();S.td={...S.td,id:null,nom:"",sel:new Set(S.td.sel),ord:[...(S.td.ord||[])]};render();toast("Copie prête, à enregistrer");break;
-  case "newCam":S.form={id:uid(),nom:"",desc:"",immat:""};S.panel="cam";S.confirm=false;render();break;
+  case "newCam":if(CAM.length>=limiteCamions()){toast(`L'abonnement compte ${limiteCamions()} camions au maximum.`,5000);return}S.form={id:uid(),nom:"",desc:"",immat:""};S.panel="cam";S.confirm=false;render();break;
   case "saveCam":{const c=S.form;["nom","desc","immat"].forEach(k=>c[k]=$("#k-"+k).value.trim());if(!c.nom){toast("Indiquez un nom.");return}
    await enr(async()=>{await sauver("camions",c);const ex=CAM.find(x=>x.id===c.id);if(ex)Object.assign(ex,c);else CAM.push({...c});S.panel=null},"Camion enregistré");break}
   case "yesDelCam":{const id=S.form.id;await enr(async()=>{await supprimer("camions",id);CAM=CAM.filter(c=>c.id!==id);TOURS.forEach(t=>{if(t.cam===id)t.cam=""});S.panel=null;S.confirm=false},"Camion retiré");break}

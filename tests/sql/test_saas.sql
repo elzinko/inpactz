@@ -42,6 +42,12 @@ select essai(format('insert into chauffeurs (entreprise_id, nom, code) values (%
 \if :ok_ch6 \else \echo 'ÉCHEC : sixième chauffeur accepté' \quit \endif
 select (mon_compte()->>'limite_chauffeurs')::int = 5 as ok_limite \gset
 \if :ok_limite \else \echo 'ÉCHEC limite dans mon_compte' \quit \endif
+-- 5 camions au plus.
+insert into camions (entreprise_id, nom) select :'ea', 'Cam' || i from generate_series(1, 5 - (select count(*) from camions where entreprise_id = :'ea')::int) i;
+select essai(format('insert into camions (entreprise_id, nom) values (%L, ''Six'')', :'ea')) = 'P0001' as ok_cam6 \gset
+\if :ok_cam6 \else \echo 'ÉCHEC : sixième camion accepté' \quit \endif
+select (mon_compte()->>'limite_camions')::int = 5 and (select count(*) from camions where entreprise_id = :'ea') = 5 as ok_limite_cam \gset
+\if :ok_limite_cam \else \echo 'ÉCHEC limite camions' \quit \endif
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
 
 -- Code d'accès offert (entreprise créée à la main, comme pour un client à qui on offre l'accès).
