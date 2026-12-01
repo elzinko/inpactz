@@ -164,6 +164,10 @@ const erreurs = [];
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await page.waitForSelector("text=pas fait", { timeout: 5000 }).catch(() => erreurs.push("arrêt pas fait non signalé au planning"));
   await shot("08b-planning-pas-fait");
+  await clic(".tcard"); await clic('[data-act="koTour"]');
+  await page.waitForFunction(() => S.td && !S.td.id && S.td.sel.size === 1 && !S.td.calc && (S.td.ord || []).length === 1, null, { timeout: 30000 })
+    .catch(() => erreurs.push("tournée des pas faits non préparée"));
+  await shot("08c-tournee-pas-faits");
   // Fin de tournée côté chauffeur : bilan et retour au dépôt.
   await tel.click('[data-act="mode"][data-m="un"]');
   for (let k = 0; k < 6 && !(await tel.$(".bilan")); k++) { await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(250); }
