@@ -395,7 +395,7 @@ document.addEventListener("click",async e=>{
   case "newDech":S.form={id:uid(),nom:"",adr:"",cp:"",ville:"",tel:"",horaires:"",infos:"",lat:null,lon:null};S.panel="dech";S.confirm=false;render();break;
   case "saveDech":{const d=S.form;["nom","adr","cp","ville","tel","infos"].forEach(k=>d[k]=$("#d-"+k).value.trim());d.horaires=lireEditeurHoraires(d.horaires);
    if(!d.nom||!(d.adr||d.ville)){toast("Il faut un nom et une adresse.");return}
-   const ex=D(d.id),la=parseFloat($("#d-lat").value),lo=parseFloat($("#d-lon").value);let moved=!ex||!aPos(d)||ex.adr!==d.adr||ex.cp!==d.cp||ex.ville!==d.ville;
+   const ex=D(d.id),la=parseFloat($("#d-lat").value),lo=parseFloat($("#d-lon").value);const base=ex||d._base;delete d._base;let moved=!base||!aPos(d)||base.adr!==d.adr||base.cp!==d.cp||base.ville!==d.ville;
    if(Number.isFinite(la)&&Number.isFinite(lo)){d.lat=la;d.lon=lo;moved=false}
    await enr(async()=>{if(moved)await placerFiche(d,true);await sauver("dechetteries",d);if(ex)Object.assign(ex,d);else DECH.push({...d});
     const sans=F.filter(f=>!f.dech&&aPos(f));sans.forEach(f=>f.dech=nearestDech(f));await sauverPlusieurs("fiches",sans);S.panel=null;

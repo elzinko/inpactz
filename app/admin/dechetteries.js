@@ -5,14 +5,19 @@ const sansAccent=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ
 const dejaConnue=o=>DECH.some(d=>(sansAccent(d.nom)===sansAccent(o.nom)&&sansAccent(d.ville)===sansAccent(o.ville))||(aPos(d)&&aPos(o)&&hav(d,o)<.15));
 
 function dechView(){
+ const ajout=!!S.dosm;
  return `<div class="head"><div><h2>Déchetteries</h2><p class="lead small">Chaque fiche propose une déchetterie. La tournée se termine par celle que vous choisissez.</p></div>
- <div class="row"><button class="btn ${S.dosm?"on":""}" data-act="dOsm">${I.nav}Choisir sur la carte</button><label class="btn" for="dxIn" title="Une ligne par déchetterie (.xlsx, .xls, .ods, .csv)">${I.xls}Importer une liste</label><button class="btn pri" data-act="newDech">${I.plus}Ajouter</button>
+ <div class="row"><label class="btn" for="dxIn" title="Une ligne par déchetterie (.xlsx, .xls, .ods, .csv)">${I.xls}Importer une liste</label><button class="btn ${ajout?"on":"pri"}" data-act="dOsm">${ajout?I.x+"Fermer l'ajout":I.plus+"Ajouter"}</button>
  <input type="file" id="dxIn" accept=".xlsx,.xls,.ods,.csv" hidden></div></div>
- ${S.dimp?dechImportView():""}${S.dosm?dechOsmView():""}
- ${DECH.length?`<div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Adresse</th><th>Horaires</th><th class="hm">Téléphone</th><th>Fiches liées</th><th class="hm">Tournées à venir</th></tr></thead>
- <tbody>${DECH.map(d=>{const nf=F.filter(f=>f.dech===d.id).length,nt=TOURS.filter(t=>t.dech===d.id&&upcoming(t)).length;return `<tr data-dech="${d.id}"><td class="lead1"><b>${esc(d.nom)}</b></td><td>${esc(d.adr)}, ${esc(d.cp)} ${esc(d.ville)}</td><td class="small">${esc(horairesTexte(d.horaires))}${(()=>{const c=creneauxJour(d.horaires,TODAY);return c==null?"":`<br><span class="chip ${c.length?"ok":""}">${c.length?"Ouverte aujourd'hui":"Fermée aujourd'hui"}</span>`})()}</td><td class="hm mono nw">${esc(d.tel)||'<span class="muted">—</span>'}</td><td class="mono">${nf}<span class="mo"> fiches liées</span></td><td class="hm mono">${nt}</td></tr>`}).join("")}</tbody></table></div>
- ${S.dosm?"":`<div class="map" style="height:260px">${mapSVG(DECH.map(d=>"D:"+d.id),{h:260,route:false,labels:true})}</div>`}`
- :S.dosm||S.dimp?"":`<div class="empty">Aucune déchetterie pour l'instant. Choisissez-les sur la carte autour du dépôt, importez une liste, ou ajoutez-les une par une.</div>`}`}
+ ${S.dimp?dechImportView():""}${ajout?dechOsmView():""}
+ ${DECH.length?(ajout?"":dechCarteListe())
+ :ajout||S.dimp?"":`<div class="empty">Aucune déchetterie pour l'instant. Touchez « Ajouter » : la carte montre celles autour du dépôt, et vous pouvez chercher un lieu par son nom ou son adresse.</div>`}`}
+/** Carte principale : liste à gauche, carte à droite. Un clic sur un nom ou sur un repère ouvre la fiche dans le panneau de droite. */
+function dechCarteListe(){
+ return `<div class="dsplit"><div class="dliste" role="list">${DECH.map(d=>{const c=creneauxJour(d.horaires,TODAY),nf=F.filter(f=>f.dech===d.id).length;
+  return `<button type="button" class="dl" role="listitem" data-dech="${d.id}"><span class="pin dech">Dé</span><span class="grow"><b>${esc(d.nom)}</b><br><span class="small muted">${esc([d.adr,[d.cp,d.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ")||"Adresse à compléter")}</span><br><span class="small">${c==null?'<span class="muted">Horaires non renseignés</span>':`<span class="chip ${c.length?"ok":""}">${c.length?"Ouverte aujourd'hui":"Fermée aujourd'hui"}</span>`} <span class="muted">· ${nf} fiche${nf>1?"s":""}</span></span>${aPos(d)?"":'<br><span class="small" style="color:var(--bad)">Pas placée sur la carte</span>'}</span></button>`}).join("")}</div>
+ <div class="map dcarte">${mapSVG(DECH.map(d=>"D:"+d.id),{h:420,route:false,labels:true,act:"dechFiche"})}</div></div>`}
+document.addEventListener("carte-choix",e=>{const {act,id}=e.detail||{};if(act!=="dechFiche"||!id)return;const d=D(String(id).replace(/^D:/,""));if(!d)return;S.form={...d};S.panel="dech";S.confirm=false;render()});
 
 /* ---------- horaires : saisie jour par jour, deux créneaux ---------- */
 function horairesEditeur(s){const sem=lireHoraires(s),illisible=!!String(s||"").trim()&&!sem,v=sem||JOURS.map(()=>[]);
@@ -61,32 +66,45 @@ function osmVersDech(x){const t=x.tags||{},lat=x.lat??x.center?.lat,lon=x.lon??x
  const o={osm:x.type+"/"+x.id,nom:t.name||(ville?"Déchetterie de "+ville:"Déchetterie"),adr:[t["addr:housenumber"],t["addr:street"]].filter(Boolean).join(" "),cp:t["addr:postcode"]||"",ville,
   tel:normTel(t.phone||t["contact:phone"]||""),horaires:t.opening_hours||"",infos:t.operator?"Gestion : "+t.operator:"",lat,lon};
  o.km=hav(DEPOT,o);return o}
+/** Lieu trouvé par la recherche (nom ou adresse) : même forme qu'une déchetterie OpenStreetMap, pour être coché et ajouté pareil. */
+const lieuVersDech=x=>({osm:"q:"+(+x.lat).toFixed(5)+","+(+x.lon).toFixed(5),trouve:true,nom:x.nom||(x.ville?"Déchetterie de "+x.ville:"Déchetterie"),adr:x.rue||"",cp:x.cp||"",ville:x.ville||"",tel:"",horaires:"",infos:"",lat:+x.lat,lon:+x.lon,km:aPos(DEPOT)?hav(DEPOT,x):0});
+const candidats=o=>[...(o.trouves||[]),...(o.liste||[]).filter(x=>!(o.trouves||[]).some(t=>hav(t,x)<.15))];
 function dechOsmView(){const o=S.dosm;
- if(!aPos(DEPOT))return `<div class="card"><p class="small">Indiquez d'abord l'adresse du dépôt dans l'onglet <button class="btn ghost sm" data-nav="compte" style="text-decoration:underline;min-height:0;padding:0">Compte</button> : la carte se centre dessus.</p></div>`;
- const libres=(o.liste||[]).filter(x=>!dejaConnue(x)),n=libres.filter(x=>o.sel.has(x.osm)).length;
- return `<div class="card"><div class="between"><h3>Déchetteries autour du dépôt</h3><button class="btn ghost sm" data-act="dOsm" aria-label="Fermer">${I.x}</button></div>
- <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Rayon<select id="dRayon">${[10,20,30,50].map(k=>`<option value="${k}" ${o.rayon===k?"selected":""}>${k} km</option>`).join("")}</select></label>
-  <span class="small muted grow">${o.etat==="charge"?"Recherche…":o.etat==="err"?esc(o.err):(o.liste||[]).length?`${o.liste.length} trouvée${o.liste.length>1?"s":""}. Touchez une déchetterie sur la carte ou cochez-la dans la liste.`:"Aucune déchetterie référencée dans OpenStreetMap dans ce rayon : élargissez le rayon, ou ajoutez-la avec « Ajouter » (recherche par nom)."}</span>
-  ${o.etat==="err"?`<button class="btn sm" data-act="dOsmCharger">Réessayer</button>`:""}</div>
- <div class="map" style="height:360px"><div id="osmMap" style="height:100%"></div></div>
- ${(o.liste||[]).length?`<div class="osm-liste">${o.liste.map(x=>{const deja=dejaConnue(x);return `<label class="osm-l${deja?" deja":""}"><input type="checkbox" data-osm="${esc(x.osm)}" ${deja?"checked disabled":o.sel.has(x.osm)?"checked":""}><span class="grow"><b>${esc(x.nom)}</b><br><span class="small muted">${esc([x.adr,[x.cp,x.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ")||"Adresse complétée à l'ajout")} · ${nb(x.km)} km${deja?" · déjà dans la liste":""}</span></span></label>`}).join("")}</div>`:""}
+ const tous=candidats(o),libres=tous.filter(x=>!dejaConnue(x)),n=libres.filter(x=>o.sel.has(x.osm)).length;
+ const etat=o.etat==="charge"?"Recherche des déchetteries autour du dépôt…":o.etat==="err"?esc(o.err):(o.liste||[]).length?`${o.liste.length} déchetterie${o.liste.length>1?"s":""} connue${o.liste.length>1?"s":""} d'OpenStreetMap dans ce rayon.`:aPos(DEPOT)?"Aucune déchetterie référencée dans OpenStreetMap dans ce rayon : élargissez-le, ou cherchez-la par son nom.":"";
+ const ligne=x=>{const deja=dejaConnue(x);return `<div class="osm-l${deja?" deja":""}${x.trouve?" trouve":""}"><input type="checkbox" id="osm-${esc(x.osm)}" data-osm="${esc(x.osm)}" ${deja?"checked disabled":o.sel.has(x.osm)?"checked":""}><label class="grow" for="osm-${esc(x.osm)}"><b>${esc(x.nom)}</b>${x.trouve?' <span class="chip">Recherche</span>':""}<br><span class="small muted">${esc([x.adr,[x.cp,x.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ")||"Adresse complétée à l'ajout")}${aPos(DEPOT)?` · ${nb(x.km)} km`:""}${deja?" · déjà dans la liste":""}</span></label>${deja?"":`<button type="button" class="btn ghost sm" data-act="dCompleter" data-k="${esc(x.osm)}" title="Ouvrir la fiche pour ajouter horaires et consignes">Compléter</button>`}</div>`};
+ return `<div class="card"><h3>Ajouter des déchetteries</h3>
+ <p class="small muted">La carte montre les déchetteries connues autour du dépôt. Cherchez aussi un lieu par son nom ou son adresse : il apparaît sur la carte. Cochez ceux à ajouter, ou « Compléter » pour saisir horaires et consignes tout de suite.</p>
+ <form class="row" id="dChercheF"><input type="search" id="dCherche" class="grow" value="${esc(o.q||"")}" placeholder="Nom ou adresse, ex. déchetterie Montereau" autocomplete="off" aria-label="Rechercher un lieu"><button class="btn" type="submit">${o.qEtat==="charge"?"Recherche…":"Chercher"}</button></form>
+ ${o.qEtat==="vide"?`<p class="small">Aucun lieu trouvé pour « ${esc(o.q)} ». Essayez avec la commune, ou <button type="button" class="btn ghost sm" data-act="newDech" style="text-decoration:underline;min-height:0;padding:0">saisissez-le à la main</button>.</p>`:""}
+ ${aPos(DEPOT)?`<div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Rayon<select id="dRayon">${[10,20,30,50].map(k=>`<option value="${k}" ${o.rayon===k?"selected":""}>${k} km</option>`).join("")}</select></label>
+  <span class="small muted grow">${etat}</span>${o.etat==="err"?`<button class="btn sm" data-act="dOsmCharger">Réessayer</button>`:""}</div>`
+  :`<p class="small">Indiquez l'adresse du dépôt dans l'onglet <button class="btn ghost sm" data-nav="compte" style="text-decoration:underline;min-height:0;padding:0">Compte</button> pour voir les déchetteries autour. La recherche par nom marche sans.</p>`}
+ <div class="map" style="height:380px"><div id="osmMap" style="height:100%"></div></div>
+ ${tous.length?`<div class="osm-liste">${tous.map(ligne).join("")}</div>`:""}
  <p class="small muted">Données © contributeurs OpenStreetMap. Vérifiez les horaires et consignes, ils peuvent manquer.</p>
- <div class="row end"><button class="btn pri" data-act="dOsmAjout" ${n&&!S.busy?"":"disabled"}>Ajouter ${n||""} déchetterie${n>1?"s":""}</button></div></div>`}
+ <div class="row end"><button type="button" class="btn ghost" data-act="newDech">${I.plus}Saisir à la main</button><span class="grow"></span><button class="btn pri" data-act="dOsmAjout" ${n&&!S.busy?"":"disabled"}>Ajouter ${n||""} déchetterie${n>1?"s":""}</button></div></div>`}
 let CARTE_OSM=null;
 function monterCarteOsm(){
  const el=document.getElementById("osmMap");
  if(CARTE_OSM&&(!el||!document.body.contains(CARTE_OSM.getContainer()))){CARTE_OSM.remove();CARTE_OSM=null}
- if(!el||typeof L==="undefined"||!S.dosm||!aPos(DEPOT))return;const o=S.dosm;
+ if(!el||typeof L==="undefined"||!S.dosm)return;const o=S.dosm,dep=aPos(DEPOT);
  const map=L.map(el,{zoomControl:true,attributionControl:true});CARTE_OSM=map;map.attributionControl.setPrefix("");
  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
  const ic=(cls,txt)=>L.divIcon({className:"",html:`<span class="pin ${cls}">${txt}</span>`,iconSize:[24,24],iconAnchor:[12,12]});
- L.marker([DEPOT.lat,DEPOT.lon],{icon:ic("depot","D"),title:"Dépôt"}).addTo(map);
- L.circle([DEPOT.lat,DEPOT.lon],{radius:o.rayon*1000,color:"#0f6b4f",weight:1,fillOpacity:.03,interactive:false}).addTo(map);
- DECH.filter(aPos).forEach(d=>L.marker([d.lat,d.lon],{icon:ic("dech","Dé"),title:d.nom+" (déjà dans la liste)"}).addTo(map));
- (o.liste||[]).filter(x=>!dejaConnue(x)).forEach(x=>{const m=L.marker([x.lat,x.lon],{icon:ic(o.sel.has(x.osm)?"ok":"osm",o.sel.has(x.osm)?"✓":"+"),title:x.nom}).addTo(map);
+ if(dep)L.marker([DEPOT.lat,DEPOT.lon],{icon:ic("depot","D"),title:"Dépôt"}).addTo(map);
+ if(dep)L.circle([DEPOT.lat,DEPOT.lon],{radius:o.rayon*1000,color:"#0f6b4f",weight:1,fillOpacity:.03,interactive:false}).addTo(map);
+ DECH.filter(aPos).forEach(d=>L.marker([d.lat,d.lon],{icon:ic("dech","Dé"),title:d.nom+" (déjà dans la liste)"}).addTo(map).on("click",()=>{S.form={...d};S.panel="dech";S.confirm=false;render()}));
+ candidats(o).filter(x=>!dejaConnue(x)).forEach(x=>{const m=L.marker([x.lat,x.lon],{icon:ic(o.sel.has(x.osm)?"ok":x.trouve?"osm trouve":"osm",o.sel.has(x.osm)?"✓":"+"),title:x.nom,zIndexOffset:x.trouve?500:0}).addTo(map);
   m.on("click",()=>{o.sel.has(x.osm)?o.sel.delete(x.osm):o.sel.add(x.osm);render()})});
- if(o.vue)map.setView(o.vue.c,o.vue.z,{animate:false});else map.fitBounds(L.latLng(DEPOT.lat,DEPOT.lon).toBounds(o.rayon*2000),{padding:[8,8]});
+ const tr=(o.trouves||[]).filter(aPos);
+ if(o.vue)map.setView(o.vue.c,o.vue.z,{animate:false});
+ else if(tr.length)map.fitBounds(L.latLngBounds([...tr.map(x=>[x.lat,x.lon]),...(dep?[[DEPOT.lat,DEPOT.lon]]:[])]),{padding:[30,30],maxZoom:14});
+ else if(dep)map.fitBounds(L.latLng(DEPOT.lat,DEPOT.lon).toBounds(o.rayon*2000),{padding:[8,8]});else map.setView([46.6,2.4],5);
  map.on("moveend",()=>{o.vue={c:map.getCenter(),z:map.getZoom()}})}
+async function chercherLieu(q){const o=S.dosm;if(!o)return;o.q=q=q.trim();if(!q){o.trouves=[];o.qEtat="";o.vue=null;render();return}
+ o.qEtat="charge";render();const l=await chercherLieux(q);if(S.dosm!==o)return;
+ o.trouves=l.filter(aPos).map(lieuVersDech);o.qEtat=o.trouves.length?"ok":"vide";o.vue=null;render()}
 async function chargerOsm(){const o=S.dosm;if(!o||!aPos(DEPOT))return;o.etat="charge";o.vue=null;render();
  try{o.liste=await chercherDechOsm(o.rayon);o.etat="ok"}catch(e){o.etat="err";o.err=e.message;o.liste=[]}if(S.dosm===o)render()}
 
@@ -103,15 +121,20 @@ async function ajouterDech(liste){let n=0;const out=[];
 
 async function actionDech(a,el){
  switch(a){
-  case "dOsm":if(S.dosm){S.dosm=null;render();return true}S.dimp=null;S.dosm={rayon:20,sel:new Set(),liste:[],etat:""};chargerOsm();return true;
+  case "dOsm":if(S.dosm){S.dosm=null;render();return true}S.dimp=null;S.dosm={rayon:20,sel:new Set(),liste:[],trouves:[],q:"",etat:""};render();chargerOsm();return true;
+  case "dCompleter":{const x=candidats(S.dosm||{}).find(c=>c.osm===el.dataset.k);if(!x)return true;
+   const f={id:uid(),nom:x.nom,adr:x.adr,cp:x.cp,ville:x.ville,tel:x.tel,horaires:x.horaires,infos:x.infos,lat:x.lat,lon:x.lon};
+   if(!f.adr||!f.ville){const r=await adresseInverse(f).catch(()=>null);if(r){f.adr=f.adr||r.rue;f.cp=f.cp||r.cp;f.ville=f.ville||r.ville;if(f.nom==="Déchetterie"&&f.ville)f.nom="Déchetterie de "+f.ville}}
+   f._base={adr:f.adr,cp:f.cp,ville:f.ville};S.form=f;S.panel="dech";S.confirm=false;render();return true}
   case "dOsmCharger":chargerOsm();return true;
   case "dImpNon":S.dimp=null;render();return true;
   case "dImpOui":{if(lectureSeule())return true;const l=S.dimp.rows.filter(o=>!dejaConnue(o));
    await enr(async()=>{const r=await ajouterDech(l);S.dimp=null;Suivi.evenement("dechetteries_importees",{n:r.n});if(r.ko)toast(`${r.ko} adresse${r.ko>1?"s":""} introuvable${r.ko>1?"s":""} : corrigez-les dans la liste.`,5000)},`${l.length} déchetterie${l.length>1?"s":""} ajoutée${l.length>1?"s":""}`);return true}
-  case "dOsmAjout":{if(lectureSeule())return true;const o=S.dosm,l=o.liste.filter(x=>o.sel.has(x.osm)&&!dejaConnue(x));if(!l.length)return true;
+  case "dOsmAjout":{if(lectureSeule())return true;const o=S.dosm,l=candidats(o).filter(x=>o.sel.has(x.osm)&&!dejaConnue(x));if(!l.length)return true;
    await enr(async()=>{await ajouterDech(l);o.sel.clear();Suivi.evenement("dechetteries_carte",{n:l.length})},`${l.length} déchetterie${l.length>1?"s":""} ajoutée${l.length>1?"s":""}`);return true}
  }
  return false}
+document.addEventListener("submit",e=>{if(e.target.id!=="dChercheF")return;e.preventDefault();chercherLieu($("#dCherche").value)});
 document.addEventListener("change",async e=>{const t=e.target;
  if(t.dataset&&t.dataset.osm!==undefined&&S.dosm){t.checked?S.dosm.sel.add(t.dataset.osm):S.dosm.sel.delete(t.dataset.osm);render();return}
  if(t.id==="dRayon"&&S.dosm){S.dosm.rayon=+t.value;chargerOsm();return}

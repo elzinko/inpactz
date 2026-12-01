@@ -57,9 +57,9 @@ const erreurs = [];
   await clic('[data-act="newEq"]'); await page.fill("#e-nom", "Mehdi"); await clic('[data-act="saveEq"]');
   await page.waitForSelector("tr[data-eq]");
   // Déchetterie
-  await clic('.side [data-nav="dech"]'); await clic('[data-act="newDech"]');
+  await clic('.side [data-nav="dech"]'); await clic('[data-act="dOsm"]'); await clic('[data-act="newDech"]');
   await page.fill("#d-nom", "Déchetterie de Montereau"); await page.fill("#d-adr", "Rue des Sablons"); await page.fill("#d-cp", "77130"); await page.fill("#d-ville", "Sablons");
-  await clic('[data-act="saveDech"]'); await page.waitForSelector("tr[data-dech]");
+  await clic('[data-act="saveDech"]'); await page.waitForSelector(".panel", { state: "detached" }); await clic('[data-act="dOsm"]'); await page.waitForSelector(".dl[data-dech]");
   // Import Excel
   const ws = XLSX.utils.aoa_to_sheet([["NOM", "Prénom", "Tél portable", "Adresse", "CP", "Ville", "Commentaire"],
     ["Martin", "Claire", "06 00 00 00 01", "12 rue Grande", "77430", "Champagne-sur-Seine", "Digicode 4512B"],
@@ -125,7 +125,10 @@ const erreurs = [];
   // Déchetteries : choix sur la carte autour du dépôt, puis import d'une liste.
   await clic('.side [data-nav="dech"]'); const nDech = await page.evaluate(() => DECH.length);
   await clic('[data-act="dOsm"]'); await page.waitForSelector(".osm-l input:not([disabled])");
-  await page.check(".osm-l input:not([disabled])"); await page.waitForTimeout(300); await shot("07d-dechetteries-carte");
+  // Recherche par nom dans la vue d'ajout : le lieu apparaît sur la carte et dans la liste.
+  await page.fill("#dCherche", "dechetterie moret"); await page.press("#dCherche", "Enter");
+  await page.waitForSelector(".osm-l.trouve"); await page.waitForSelector("#osmMap .pin.trouve");
+  await page.check(".osm-l:not(.trouve) input:not([disabled])"); await page.waitForTimeout(300); await shot("07d-dechetteries-carte");
   await clic('[data-act="dOsmAjout"]'); await page.waitForSelector("text=déchetterie ajoutée", { timeout: 15000 });
   fs.writeFileSync(path.join(SORTIE, "dech.csv"), "Nom;Adresse;Code postal;Ville;Horaires\nDéchetterie de Moret;Rue des Prés;77250;Moret;Lun-sam\n");
   await page.setInputFiles("#dxIn", path.join(SORTIE, "dech.csv")); await page.waitForSelector('[data-act="dImpOui"]:not([disabled])'); await shot("07e-dechetteries-import");
@@ -133,7 +136,7 @@ const erreurs = [];
   await clic('[data-act="dImpOui"]'); await page.waitForFunction((n) => DECH.length === n + 2 && !S.busy, nDech, { timeout: 15000 });
   // Ajout à la main : recherche par nom, horaires jour par jour.
   await page.waitForSelector(".toast", { state: "detached", timeout: 10000 }).catch(() => {});
-  await clic('[data-act="newDech"]'); await page.type("#d-cherche", "dechetterie moret", { delay: 10 });
+  await clic('[data-act="dOsm"]'); await clic('[data-act="newDech"]'); await page.type("#d-cherche", "dechetterie moret", { delay: 10 });
   await page.waitForSelector(".adr-sug li"); await page.click(".adr-sug li");
   if ((await page.inputValue("#d-nom")) !== "Déchetterie de Moret-Veneux" || (await page.inputValue("#d-ville")) !== "Moret-Loing-et-Orvanne") erreurs.push("recherche du lieu : champs non remplis");
   await page.fill("#h-0-0", "09:00"); await page.fill("#h-0-1", "12:00"); await page.fill("#h-0-2", "14:00"); await page.fill("#h-0-3", "18:00");
@@ -143,7 +146,13 @@ const erreurs = [];
   if (!hor || hor.h !== "Mo-Fr 09:00-12:00,14:00-18:00; Sa 09:00-12:00" || !hor.pos || hor.dim !== "fermée ce jour" || hor.lun !== "9h–12h, 14h–18h") erreurs.push("horaires structurés : " + JSON.stringify(hor));
   if ((await page.evaluate(() => DECH.length)) !== nDech + 3) erreurs.push(
 "déchetteries non ajoutées " + JSON.stringify(await page.evaluate(() => DECH.map((d) => d.nom))) + " avant " + nDech);
+  // Carte principale : liste à côté, un clic sur un repère ouvre la fiche à droite.
+  await clic('[data-act="dOsm"]'); await page.waitForSelector(".dl[data-dech]"); await page.waitForSelector(".dcarte .pin.dech");
+  if ((await page.$$(".dl[data-dech]")).length !== nDech + 3) erreurs.push("liste à côté de la carte incomplète");
   await shot("07g-dechetteries-liste");
+  await page.click(".dcarte .pin.dech"); await page.waitForSelector(".panel #d-nom");
+  if (!(await page.inputValue("#d-nom"))) erreurs.push("clic sur la carte : fiche non ouverte");
+  await shot("07h-dechetterie-fiche"); await clic('.panel [data-act="closePanel"]'); await page.waitForSelector(".panel", { state: "detached" });
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise");
   // RGPD : export Excel et JSON.
   for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {
