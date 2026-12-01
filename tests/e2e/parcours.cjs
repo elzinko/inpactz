@@ -152,6 +152,7 @@ const erreurs = [];
   await ctx.setOffline(false);
   await tel.waitForSelector(".horsligne", { state: "detached", timeout: 15000 }).catch(() => erreurs.push("bandeau hors connexion resté affiché"));
   await tel.waitForTimeout(400);
+  await tel.click('.dock [data-v="ko"]'); await tel.waitForTimeout(400);
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
   await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
@@ -160,6 +161,9 @@ const erreurs = [];
   await page.reload(); await page.waitForSelector(".pday");
   await clic('.side [data-nav="tournees"]'); await page.waitForSelector("text=En cours");
   await shot("08-tournees-en-cours");
+  await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
+  await page.waitForSelector("text=pas fait", { timeout: 5000 }).catch(() => erreurs.push("arrêt pas fait non signalé au planning"));
+  await shot("08b-planning-pas-fait");
   // Fin de tournée côté chauffeur : bilan et retour au dépôt.
   await tel.click('[data-act="mode"][data-m="un"]');
   for (let k = 0; k < 6 && !(await tel.$(".bilan")); k++) { await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(250); }
