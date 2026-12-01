@@ -1,6 +1,6 @@
 // Garde les applis disponibles hors connexion (dernière version vue).
 // Réseau d'abord, cache en secours. La base (Supabase), la carte et le routage restent en ligne.
-const CACHE = "itinerez-v7";
+const CACHE = "itinerez-v8";
 const COQUILLE = [
   "/chauffeur/", "/chauffeur/index.html", "/chauffeur/chauffeur.js", "/chauffeur/chauffeur.css", "/chauffeur/manifest.webmanifest",
   "/admin/", "/admin/index.html", "/admin/admin.js", "/admin/compte.js", "/admin/admin.css", "/admin/manifest.webmanifest",

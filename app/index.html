@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Itinerez · Tournées de collecte optimisées</title>
-<meta name="description" content="Importez vos fiches clients (photo, PDF, Excel), obtenez l'ordre de passage optimisé sur les vraies routes et envoyez chaque tournée sur le téléphone du chauffeur. 9,90 € par mois.">
+<title>Itinerez · Les tournées de vos chauffeurs, simplement</title>
+<meta name="description" content="Organisez les tournées de vos chauffeurs simplement : ordre de passage calculé sur les vraies routes, tournée envoyée sur le téléphone du chauffeur. Gratuit pour 1 chauffeur.">
 <meta name="theme-color" content="#0f6b4f">
-<meta property="og:title" content="Itinerez · Tournées de collecte optimisées">
-<meta property="og:description" content="Des fiches papier à la tournée du chauffeur, sans allers-retours inutiles.">
+<meta property="og:title" content="Itinerez · Les tournées de vos chauffeurs, simplement">
+<meta property="og:description" content="Organisez les tournées de vos chauffeurs, sans allers-retours inutiles.">
 <meta property="og:type" content="website">
 <link rel="icon" href="/icone.svg">
 <link rel="apple-touch-icon" href="/icone-180.png">
@@ -67,9 +67,10 @@ ul.feat li::before{content:"";width:10px;height:10px;margin-top:7px;border-radiu
 .two .card:last-child ul.feat li::before{background:var(--signal)}
 ul.feat b{display:block}
 ul.feat span{color:var(--muted);font-size:.95rem}
-.price{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:32px;align-items:center}
-@media (max-width:820px){.price{grid-template-columns:1fr}}
-.pcard{border:2px solid var(--accent);padding:26px;gap:14px}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,380px));gap:16px;margin-top:28px}
+@media (max-width:820px){.plans{grid-template-columns:1fr}}
+.pcard{padding:26px;gap:14px}.pcard.pro{border:2px solid var(--accent)}
+.pcard .btn{margin-top:auto}
 .amount{font:700 4rem/1 var(--f-display)}
 .amount small{font:500 1rem var(--f-body);color:var(--muted);margin-left:6px}
 details.faq{border-bottom:1px solid var(--line);padding:16px 0}
@@ -87,17 +88,17 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto}
 <body>
 <header class="nav"><div class="w">
  <a class="logo" href="/"><img src="/icone.svg" alt="">Itinerez</a>
- <nav class="links"><a class="hide" href="#fonctions">Fonctions</a><a class="hide" href="#tarif">Tarif</a><a class="hide" href="#questions">Questions</a><a href="/connexion.html">Se connecter</a><a class="btn pri sm" href="/connexion.html?o=inscription">Essai gratuit</a></nav>
+ <nav class="links"><a class="hide" href="#fonctions">Fonctions</a><a class="hide" href="#tarif">Tarif</a><a class="hide" href="#questions">Questions</a><a href="/connexion.html">Se connecter</a><a class="btn pri sm" href="/connexion.html?o=inscription">Commencer</a></nav>
 </div></header>
 
 <main>
 <div class="hero"><div class="w">
  <div>
-  <span class="kicker">Collecte · rotation de bacs · enlèvements</span>
-  <h1>Des fiches papier à la <em>tournée du chauffeur</em></h1>
-  <p class="sub">Importez vos fiches clients en photo, en PDF ou depuis Excel. L'ordre de passage se calcule tout seul sur les vraies routes, sans allers-retours, et chaque chauffeur reçoit sa tournée sur son téléphone.</p>
-  <div class="cta"><a class="btn pri lg" href="/connexion.html?o=inscription">Essayer gratuitement</a><a class="btn lg" href="#comment">Voir comment ça marche</a></div>
-  <div class="trust"><span>14 jours d'essai, sans carte bancaire</span><span>Rien à installer</span><span>Chauffeurs illimités</span></div>
+  <span class="kicker">Pour les TPE et PME qui font des tournées</span>
+  <h1>Organisez les tournées de vos chauffeurs, <em>simplement</em></h1>
+  <p class="sub">Choisissez les clients à visiter : l'ordre de passage se calcule tout seul sur les vraies routes, sans allers-retours, et chaque chauffeur reçoit sa tournée sur son téléphone.</p>
+  <div class="cta"><a class="btn pri lg" href="/connexion.html?o=inscription">Commencer gratuitement</a><a class="btn lg" href="#comment">Voir comment ça marche</a></div>
+  <div class="trust"><span>Gratuit pour 1 chauffeur</span><span>Rien à installer</span><span>Sans engagement</span></div>
  </div>
  <div class="phone" aria-hidden="true">
   <div class="bar">Ma tournée<small>Mardi 2 décembre · étape 3 / 9</small></div>
@@ -114,10 +115,10 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto}
 
 <section id="comment"><div class="w">
  <h2>Trois étapes, chaque matin</h2>
- <p class="lead">Pensé pour les équipes de collecte : un bureau qui prépare, des chauffeurs qui roulent.</p>
+ <p class="lead">Pensé pour les petites équipes : une personne au bureau qui prépare, des chauffeurs qui roulent.</p>
  <div class="steps3">
-  <div class="card"><h3>Importez vos clients</h3><p class="lead">Photo d'une fiche, PDF ou tableau Excel. Nom, téléphone et adresse sont lus sur votre appareil, les doublons sont repérés par téléphone.</p></div>
-  <div class="card"><h3>Composez la tournée</h3><p class="lead">Cochez les clients, choisissez le camion, le chauffeur et ses équipiers. L'ordre de passage et les kilomètres se calculent sur les vraies routes, déchetterie comprise.</p></div>
+  <div class="card"><h3>Ajoutez vos clients</h3><p class="lead">Un par un, depuis un tableau Excel, ou à partir d'une photo ou d'un PDF. Les doublons sont repérés automatiquement.</p></div>
+  <div class="card"><h3>Composez la tournée</h3><p class="lead">Cochez les clients, choisissez le camion, le chauffeur et ses équipiers. L'ordre de passage et les kilomètres se calculent sur les vraies routes.</p></div>
   <div class="card"><h3>Envoyez au chauffeur</h3><p class="lead">Tout de suite, la veille à 18 h ou le jour même à 6 h. Le chauffeur suit ses arrêts un par un et coche « Fait » ou « Pas fait ». Vous voyez l'avancement depuis le bureau.</p></div>
  </div>
 </div></section>
@@ -131,7 +132,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto}
    <li><div><b>Import photo, PDF et Excel</b><span>Lecture des documents sur l'appareil, correspondance des colonnes modifiable.</span></div></li>
    <li><div><b>Planning par jour</b><span>Plusieurs tournées par jour, alertes doublons, camion ou équipier manquant.</span></div></li>
    <li><div><b>Équipes et camions</b><span>Un chauffeur et un ou deux équipiers par tournée, un camion par tournée.</span></div></li>
-   <li><div><b>Déchetteries</b><span>Proposée selon les fiches, en dernier arrêt avant le retour au dépôt.</span></div></li>
+   <li><div><b>Arrêt final</b><span>Un passage obligé avant le retour au dépôt (déchetterie, entrepôt…), placé automatiquement.</span></div></li>
   </ul></div>
   <div class="card"><h3><span class="tag y">Route</span>Appli chauffeur</h3><ul class="feat">
    <li><div><b>Ses tournées seulement</b><span>Connexion avec le code de l'entreprise, son nom et un code à 4 chiffres.</span></div></li>
@@ -143,20 +144,37 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto}
  </div>
 </div></section>
 
-<section id="tarif"><div class="w price">
- <div><h2>Un prix simple</h2><p class="lead">Un abonnement par entreprise, avec tous les chauffeurs, toutes les tournées et toutes les fonctions. Sans engagement : vous arrêtez quand vous voulez, vos données restent consultables.</p></div>
- <div class="card pcard">
-  <span class="kicker">Abonnement</span>
-  <div class="amount">9,90 €<small>par mois</small></div>
-  <ul class="feat">
-   <li><div><b>Chauffeurs et tournées illimités</b></div></li>
-   <li><div><b>Appli bureau et appli chauffeur</b></div></li>
-   <li><div><b>Itinéraires sur les vraies routes</b></div></li>
-   <li><div><b>Installable sur téléphone, sans store</b></div></li>
-  </ul>
-  <a class="btn pri lg full" href="/connexion.html?o=inscription">Commencer l'essai gratuit</a>
-  <span class="small muted">14 jours offerts, sans carte bancaire.</span>
+<section id="tarif"><div class="w">
+ <h2>Un prix simple</h2>
+ <p class="lead">Commencez gratuitement avec un chauffeur. Passez à l'abonnement quand l'équipe grandit, sans engagement.</p>
+ <div class="plans">
+  <div class="card pcard">
+   <span class="kicker">Gratuit</span>
+   <div class="amount">0 €<small>pour toujours</small></div>
+   <ul class="feat">
+    <li><div><b>1 chauffeur</b></div></li>
+    <li><div><b>Toutes les fonctions</b><span>Clients, tournées, planning, appli chauffeur</span></div></li>
+    <li><div><b>Itinéraires sur les vraies routes</b></div></li>
+   </ul>
+   <a class="btn lg full" href="/connexion.html?o=inscription">Commencer gratuitement</a>
+  </div>
+  <div class="card pcard pro">
+   <span class="kicker">Abonnement</span>
+   <div class="amount">9,90 €<small>par mois</small></div>
+   <ul class="feat">
+    <li><div><b>Jusqu'à 5 chauffeurs</b></div></li>
+    <li><div><b>Toutes les fonctions</b><span>Clients, tournées, planning, appli chauffeur</span></div></li>
+    <li><div><b>Sans engagement</b><span>Résiliable en un clic depuis l'écran Compte</span></div></li>
+   </ul>
+   <a class="btn pri lg full" href="/connexion.html?o=inscription">Essayer 14 jours</a>
+   <span class="small muted">Essai sans carte bancaire. Sans abonnement à la fin, vous repassez en gratuit.</span>
+  </div>
  </div>
+</div></section>
+
+<section id="pourqui"><div class="w">
+ <h2>Pour qui ?</h2>
+ <p class="lead">Pour toute petite entreprise dont les chauffeurs passent chez plusieurs clients dans la journée : recycleries et ressourceries, collecte et enlèvements, livraisons locales, services à domicile, entretien d'espaces verts… Plus de 5 chauffeurs : une formule adaptée arrive bientôt.</p>
 </div></section>
 
 <section id="questions"><div class="w">
@@ -166,13 +184,13 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto}
  <details class="faq"><summary>Comment l'ordre de passage est-il calculé ?</summary><p>Par un solveur d'optimisation de tournées, sur les distances routières réelles calculées avec les données OpenStreetMap et le gabarit de vos camions (hauteur, largeur, poids). La tournée part du dépôt, finit par la déchetterie si vous en choisissez une, puis revient au dépôt.</p></details>
  <details class="faq"><summary>Quels documents puis-je importer ?</summary><p>Des photos de fiches, des PDF (texte ou scannés) et des tableaux Excel, ODS ou CSV. La lecture se fait sur votre appareil ; vérifiez toujours les champs lus avant d'enregistrer.</p></details>
  <details class="faq"><summary>Où sont mes données ?</summary><p>Dans une base de données hébergée en Europe. Chaque entreprise ne voit que ses propres données. Les chauffeurs ne reçoivent que ce dont ils ont besoin pour leurs arrêts.</p></details>
- <details class="faq"><summary>Que se passe-t-il à la fin de l'essai ?</summary><p>Sans abonnement, vos données restent consultables mais vous ne pouvez plus préparer de nouvelles tournées. Vous pouvez vous abonner à tout moment depuis l'écran Compte.</p></details>
+ <details class="faq"><summary>Que se passe-t-il à la fin de l'essai ?</summary><p>Sans abonnement, vous passez automatiquement en formule gratuite : toutes vos données restent là et vous continuez à préparer vos tournées, avec un seul chauffeur. Vous pouvez vous abonner à tout moment depuis l'écran Compte.</p></details>
 </div></section>
 
 <section class="final"><div class="w">
  <h2>Préparez la tournée de demain en dix minutes</h2>
  <p class="lead" style="margin:0 auto">Créez votre compte, importez vos fiches et envoyez la première tournée.</p>
- <div class="cta"><a class="btn pri lg" href="/connexion.html?o=inscription">Essayer gratuitement</a><a class="btn lg" href="/chauffeur/">Ouvrir l'appli chauffeur</a></div>
+ <div class="cta"><a class="btn pri lg" href="/connexion.html?o=inscription">Commencer gratuitement</a><a class="btn lg" href="/chauffeur/">Ouvrir l'appli chauffeur</a></div>
 </div></section>
 </main>
 

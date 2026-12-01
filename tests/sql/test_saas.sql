@@ -27,13 +27,24 @@ select essai('update abonnements set offre = ''offert''') <> 'ok' as ok_abo \gse
 select essai('select creer_entreprise(''Deuxième'')') <> 'ok' as ok_une_ent \gset
 \if :ok_une_ent \else \echo 'ÉCHEC : deux entreprises' \quit \endif
 
--- Abonnement expiré : lecture oui, écriture non.
+-- Essai terminé : formule gratuite, écriture oui, un seul chauffeur.
 reset role;
 update abonnements set fin_essai = now() - interval '1 day' where entreprise_id = :'eb';
 set role authenticated;
-select essai(format('insert into camions (entreprise_id, nom) values (%L, ''X'')', :'eb')) <> 'ok' as ok_expire \gset
-\if :ok_expire \else \echo 'ÉCHEC : écriture sans abonnement' \quit \endif
-select count(*) = 0 as ok_lecture_expire from fiches \gset
+select essai(format('insert into camions (entreprise_id, nom) values (%L, ''X'')', :'eb')) = 'ok' as ok_gratuit \gset
+\if :ok_gratuit \else \echo 'ÉCHEC : formule gratuite en lecture seule' \quit \endif
+select not (mon_compte()->>'pro')::boolean and (mon_compte()->>'limite_chauffeurs')::int = 1 as ok_compte_gratuit \gset
+\if :ok_compte_gratuit \else \echo 'ÉCHEC mon_compte gratuit' \quit \endif
+select essai(format('insert into chauffeurs (entreprise_id, nom, code) values (%L, ''Un'', ''1111'')', :'eb')) = 'ok' as ok_ch1 \gset
+\if :ok_ch1 \else \echo 'ÉCHEC premier chauffeur gratuit' \quit \endif
+select essai(format('insert into chauffeurs (entreprise_id, nom, code) values (%L, ''Deux'', ''2222'')', :'eb')) = 'P0001' as ok_ch2 \gset
+\if :ok_ch2 \else \echo 'ÉCHEC : deuxième chauffeur accepté en formule gratuite' \quit \endif
+-- Essai en cours (A) : jusqu'à 5 chauffeurs.
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
+insert into chauffeurs (entreprise_id, nom, code) select :'ea', 'Ch' || i, '2000' from generate_series(2, 5) i;
+select essai(format('insert into chauffeurs (entreprise_id, nom, code) values (%L, ''Six'', ''6666'')', :'ea')) = 'P0001' as ok_ch6 \gset
+\if :ok_ch6 \else \echo 'ÉCHEC : sixième chauffeur accepté' \quit \endif
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
 
 -- Code d'accès offert (entreprise créée à la main, comme pour un client à qui on offre l'accès).
 reset role;
@@ -57,7 +68,7 @@ reset role;
 select code as ce from entreprises where id = :'ea' \gset
 update tournees set envoyee = true where id = :'t1';
 set role anon;
-select chauffeur_noms(:'ce')->0->>'nom' = 'Karim' as ok_noms \gset
+select chauffeur_noms(:'ce') @> '[{"nom":"Karim"}]' and jsonb_array_length(chauffeur_noms(:'ce')) = 5 as ok_noms \gset
 \if :ok_noms \else \echo 'ÉCHEC noms' \quit \endif
 select chauffeur_connexion(:'ce', :'c1', '0000') is null as ok_refus \gset
 \if :ok_refus \else \echo 'ÉCHEC refus' \quit \endif
@@ -89,12 +100,21 @@ select essai('select purger_donnees()') = '42501' as ok_purge_droit \gset
 reset role;
 \if :ok_purge_droit \else \echo 'ÉCHEC : purge appelable par un utilisateur' \quit \endif
 update abonnements set fin_essai = now() - interval '7 months', maj_le = now() - interval '7 months' where entreprise_id = :'eb';
+-- Entreprise A, essai lui aussi fini depuis 7 mois, mais administrateur connecté récemment : gardée.
+update abonnements set fin_essai = now() - interval '7 months', maj_le = now() - interval '7 months' where entreprise_id = :'ea';
+update auth.users set created_at = now() - interval '1 year', last_sign_in_at = now() - interval '7 months' where id = '00000000-0000-0000-0000-00000000000b';
+update auth.users set created_at = now() - interval '1 year', last_sign_in_at = now() - interval '2 days' where id = '00000000-0000-0000-0000-00000000000a';
 insert into auth.users (id, created_at) values ('00000000-0000-0000-0000-00000000000d', now() - interval '1 year');
 select purger_donnees() as purge \gset
 select (select count(*) from entreprises where id = :'eb') = 0
    and (select count(*) from entreprises where id = :'ea') = 1
    and (select count(*) from entreprises where code = 'OFFERT') = 1
    and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000d') = 0
-   and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000b') = 1 as ok_purge \gset
+   and (select count(*) from auth.users where id = '00000000-0000-0000-0000-00000000000a') = 1 as ok_purge \gset
 \if :ok_purge \else \echo 'ÉCHEC purge' :'purge' \quit \endif
+-- A est repassée en formule gratuite : seul son premier chauffeur (Karim) peut se connecter.
+set role anon;
+select jsonb_array_length(chauffeur_noms(:'ce')) = 1 and chauffeur_noms(:'ce')->0->>'nom' = 'Karim' as ok_limite_noms \gset
+\if :ok_limite_noms \else \echo 'ÉCHEC noms après fin d''essai' \quit \endif
+reset role;
 \echo 'TOUS LES TESTS SQL PASSENT'
