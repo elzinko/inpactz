@@ -70,7 +70,11 @@ function tourView(){
   <p class="lead" style="color:var(--ink)">${esc(f.adr)}<br>${esc(f.cp)} ${esc(f.ville)}</p>
   ${f.infos?`<div class="infos"><b>${f.isDech?"Horaires et consignes":"Infos"}</b>${esc(f.infos)}</div>`:""}
   <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="${esc(lienGPS(f))}" target="_blank" rel="noopener">${I.nav}<span>Itinéraire<small>${GPS[gps()][0]}</small></span></a></div>
+  ${!f.isDech&&mobile(f.tel)?`<a class="btn" href="${esc(lienSMS(f))}">${I.clock}Prévenir de notre arrivée (SMS)</a>`:""}
  </div>`}
+/* SMS préparé dans l'appli Messages du téléphone (envoyé par le chauffeur, aucun service payant). */
+const mobile=t=>/^(\+33|0033|0)[67]\d{8}$/.test(String(t||"").replace(/[^\d+]/g,""));
+const lienSMS=f=>`sms:${String(f.tel).replace(/[^\d+]/g,"")}?&body=${encodeURIComponent(`Bonjour, ${S.entNom?`ici l'équipe ${S.entNom}. `:""}Nous arrivons chez vous d'ici 15 minutes environ.`)}`;
 /* Bilan affiché quand toutes les étapes sont traitées : ce qui reste, et le chemin du retour. */
 function bilan(t){const ko=seq(t).filter(id=>t.st[id]==="ko").map(G).filter(Boolean),ok=seq(t).length-ko.length;
  return `<div class="bilan"><p class="who">Tournée terminée</p>
