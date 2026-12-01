@@ -104,7 +104,7 @@ function planning(){
   <div class="days">${[0,1,2,3,4,5,6].map(n=>{const x=addDays(S.pstart,n),dt=new Date(x+"T12:00:00"),c=TOURS.filter(t=>t.date===x).length;
    return `<button class="dcell ${x===d?"on":""} ${x===TODAY?"today":""}" data-act="pday" data-d="${x}"><span class="wd">${dt.toLocaleDateString("fr-FR",{weekday:"short"}).replace(".","")}</span><b>${dt.getDate()}</b><span class="mo2">${dt.toLocaleDateString("fr-FR",{month:"short"}).replace(".","")}</span><span class="dots">${c?Array(Math.min(c,4)).fill('<i></i>').join(""):""}</span></button>`}).join("")}</div>
   <button class="btn ghost sar" data-act="pwk" data-n="7" aria-label="Semaine suivante">${I.next}</button></div></div>
- ${ts.length?`<div class="between" style="align-items:flex-end;flex-wrap:wrap;gap:10px"><div class="stats"><div class="stat"><b>${ts.length}</b><span>Tournées</span></div><div class="stat"><b>${ts.reduce((a,t)=>a+t.ids.length,0)}</b><span>Clients</span></div><div class="stat"><b>${nb(ts.reduce((a,t)=>a+km(seq(t)),0))}</b><span>km</span></div><div class="stat"><b>${people.size}</b><span>Personnes</span></div></div><button class="btn sm" data-act="printDay">${I.doc}Imprimer les feuilles de route</button></div>
+ ${ts.length?`<div class="between" style="align-items:flex-end;flex-wrap:wrap;gap:10px"><div class="stats"><div class="stat"><b>${ts.length}</b><span>Tournées</span></div><div class="stat"><b>${ts.reduce((a,t)=>a+t.ids.length,0)}</b><span>Clients</span></div><div class="stat"><b>${nb(ts.reduce((a,t)=>a+km(seq(t)),0))}</b><span>km</span></div><div class="stat"><b>${people.size}</b><span>Personnes</span></div></div><span class="row" style="gap:8px">${S.copie?`<label class="dep small">Copier vers le<input type="date" id="copy-to" value="${addDays(d,7)}"></label><button class="btn sm pri" data-act="copyDayGo">Copier</button><button class="btn sm ghost" data-act="copyDay">Annuler</button>`:`<button class="btn sm" data-act="copyDay">${I.copy}Copier la journée</button><button class="btn sm" data-act="printDay">${I.doc}Imprimer les feuilles de route</button>`}</span></div>
  <div class="pgrid">${ts.map(t=>{const [l,c]=statut(t);return `<button class="fitem tcard" data-tour="${t.id}"><span class="between" style="color:var(--ink)"><b>${esc(tName(t))}</b><span class="chip ${c}">${l}</span></span>
   <span class="crew">${I.truck}<b>${esc(CAMn(t.cam))}</b>${t.cam?`<span>${esc(CAM.find(c=>c.id===t.cam).desc)}</span>`:""}</span>
   <span class="crew">${I.users}<span><b>${esc(CHn(t.ch))}</b>${t.eq&&t.eq.length?" + "+t.eq.map(PN).map(esc).join(", "):' <span class="chip warn">sans équipier</span>'}</span></span>
@@ -318,7 +318,7 @@ function readTd(){const d=S.td;d.date=$("#td-date").value;d.ch=$("#td-ch").value
 function openTourEditor(t){S.td=t?{id:t.id,nom:t.nom,cam:t.cam||"",date:t.date,ch:t.ch,eq:[...(t.eq||[])],dech:t.dech||"",dechAuto:false,sel:new Set(t.ids),ord:[...t.ids],trace:t.trace,cle:t.ids.slice().sort().join()+"|"+(t.dech||"")}
  :{id:null,nom:"",cam:"",date:S.view==="planning"?S.pday:"",ch:CH[0]?.id||"",eq:[],dech:"",dechAuto:true,sel:new Set(),ord:[]};S.back=S.view==="planning"?"planning":"tournees";S.tpq="";S.view="tedit"}
 const lectureSeule=()=>{if(COMPTE.acces)return false;toast("Abonnement requis pour modifier les données.",3500);return true};
-const ECRIT=new Set(["bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour"]);
+const ECRIT=new Set(["bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour","copyDay","copyDayGo"]);
 let confirmer="";const deuxFois=(k,msg)=>{if(confirmer===k){confirmer="";return true}confirmer=k;toast(msg,3500);setTimeout(()=>{if(confirmer===k)confirmer=""},3500);return false};
 document.addEventListener("click",async e=>{
  const nv=e.target.closest("[data-nav]");if(nv){go(()=>{S.view=nv.dataset.nav;S.back=null;S.tfo=false;S.panel=null;if(S.view==="import")S.imp=null});return}
@@ -366,6 +366,11 @@ document.addEventListener("click",async e=>{
     toast(n.envoyee?`Tournée envoyée à ${CHn(n.ch)}`:"Tournée enregistrée")});scrollTo({top:0});break}
   case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
    await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
+  case "copyDay":S.copie=!S.copie;render();break;
+  case "copyDayGo":{const cible=$("#copy-to").value,ts=dayTours(S.pday);if(!cible||cible===S.pday){toast("Choisissez un autre jour.");return}
+   const copies=ts.map(t=>({...t,id:uid(),date:cible,envoyee:false,prog:"",st:{},i:0,eq:[...(t.eq||[])],ids:[...t.ids],trace:t.trace||[]}));
+   const ok=await enr(async()=>{await sauverPlusieurs("tournees",copies);TOURS.push(...copies)},`${copies.length} tournée${copies.length>1?"s":""} copiée${copies.length>1?"s":""} le ${fdate(cible)}, à envoyer`);
+   if(ok){S.copie=false;S.pday=cible;S.pstart=monday(cible);render()}break}
   case "printDay":{const ts=dayTours(S.pday).filter(t=>t.ids.length);if(!ts.length)return;imprimer(ts.map(feuilleRoute).join(""));Suivi.evenement("feuille_route",{tournees:ts.length});break}
   case "printTour":readTd();imprimer(feuilleRoute(tdTournee()));Suivi.evenement("feuille_route");break;
   case "dupTour":readTd();S.td={...S.td,id:null,nom:"",sel:new Set(S.td.sel),ord:[...(S.td.ord||[])]};render();toast("Copie prête, à enregistrer");break;

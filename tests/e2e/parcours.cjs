@@ -109,6 +109,13 @@ const erreurs = [];
   await page.waitForTimeout(400); await shot("06-planning-jour");
   await clic('[data-act="printDay"]');
   if ((await page.$$eval("#impression .feuille", (xs) => xs.length)) !== 1) erreurs.push("feuilles du jour absentes");
+  // Copier la journée à J+7 (tournées à renvoyer), puis revenir au jour.
+  await clic('[data-act="copyDay"]'); await clic('[data-act="copyDayGo"]');
+  await page.waitForSelector("text=copiée", { timeout: 10000 });
+  const copie = await page.evaluate((a) => TOURS.filter((t) => t.date === addDays(a, 7) && !t.envoyee).length, auj);
+  if (copie !== 1) erreurs.push("copie de la journée : " + copie);
+  await shot("06b-journee-copiee");
+  await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise"); await page.waitForTimeout(300); await shot("07-compte");
   // RGPD : export Excel et JSON.
   for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {
