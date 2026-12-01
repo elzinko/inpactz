@@ -132,3 +132,5 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 .osm-l:hover{background:var(--surface2)}
 .osm-l input{flex:none;width:18px;height:18px;margin-top:2px}
 .osm-l.deja{opacity:.6;cursor:default}
+.hor{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 10px;align-items:center}
+.hc{display:flex;align-items:center;gap:4px;min-width:0}.hc input{min-width:0;flex:1;padding:6px}

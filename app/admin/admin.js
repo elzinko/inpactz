@@ -152,8 +152,9 @@ function tedit(){
    ${[0,1].map(k=>`<label class="f">Équipier ${k+1}<select id="td-eq${k}"><option value="">${k?"Personne":"Aucun"}</option>${EQ.map(x=>`<option value="${x.id}" ${d.eq[k]===x.id?"selected":""} ${d.eq[1-k]===x.id?"disabled":""}>${esc(x.nom)}${busy(x.id,d)?` (déjà dans « ${esc(tName(busy(x.id,d)))} »)`:""}</option>`).join("")}</select></label>`).join("")}</div>
    <span class="vis">${I.cal}${d.date?`Prévue le ${fdate(d.date)} · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="unplan">retirer du planning</button>`:"Pas encore planifiée : vous pourrez la poser sur un jour depuis le Planning."}</span>
    <span class="vis">${I.users}Camion et équipe visibles sur le téléphone du chauffeur.</span>
-   <label class="f">Déchetterie en fin de tournée<select id="td-dech"><option value="">Aucune, retour direct au dépôt</option>${DECH.map(x=>`<option value="${x.id}" ${x.id===d.dech?"selected":""}>${esc(x.nom)}</option>`).join("")}</select></label>
-   ${sel.length&&proposeDech(sel)?`<span class="vis">${I.bin}Proposée par les fiches : ${esc(D(proposeDech(sel)).nom)}${d.dech!==proposeDech(sel)?` · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useProp">utiliser celle-ci</button>`:""}</span>`:""}</div>
+   <label class="f">Déchetterie en fin de tournée<select id="td-dech"><option value="">Aucune, retour direct au dépôt</option>${DECH.map(x=>`<option value="${x.id}" ${x.id===d.dech?"selected":""}>${esc(x.nom)}${d.date&&ouvertureJour(x,d.date)?" · "+esc(ouvertureJour(x,d.date)):""}</option>`).join("")}</select></label>
+   ${d.dech&&d.date&&ouvertureJour(D(d.dech),d.date)==="fermée ce jour"?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(D(d.dech).nom)} est fermée le ${fdate(d.date)}.</span>`:""}
+   ${sel.length&&proposeDech(sel,d.date)?`<span class="vis">${I.bin}Proposée par les fiches : ${esc(D(proposeDech(sel,d.date)).nom)}${d.dech!==proposeDech(sel,d.date)?` · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useProp">utiliser celle-ci</button>`:""}</span>`:""}</div>
   <div class="card"><div class="between"><h3>Clients</h3><span class="chip sp">${sel.length} choisi${sel.length>1?"s":""}</span></div>
    <div class="search">${I.search}<input type="search" id="tpq" placeholder="Chercher un client, une commune" value="${esc(S.tpq)}" autocomplete="off"></div>
    <ul class="pick">${list.map(f=>{const o=other(f.id);return `<li><label><input type="checkbox" data-pick="${f.id}" ${d.sel.has(f.id)?"checked":""}><span><b>${esc(fullName(f))}</b><br><span class="small muted">${esc(f.ville)}${o?` · déjà dans « ${esc(tName(o))} » (${esc(CHn(o.ch))})`:""}</span></span></label></li>`}).join("")}</ul></div>
@@ -215,8 +216,11 @@ function chPanel(){const c=S.form,isNew=!CH.find(x=>x.id===c.id);
 function dechPanel(){const d=S.form,isNew=!D(d.id);const fl=(k,l,ph="")=>`<label class="f">${l}<input type="text" id="d-${k}" value="${esc(d[k])}" placeholder="${ph}" autocomplete="off"></label>`;
  return `<div class="scrim" data-act="closePanel"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Déchetterie">
  <div class="ph"><h2 class="grow">${isNew?"Nouvelle déchetterie":esc(d.nom)}</h2><button class="btn ghost" data-act="closePanel" aria-label="Fermer">${I.x}</button></div>
- <div class="pb"><div class="card">${fl("nom","Nom","ex. Déchetterie de Vernou")}${fl("adr","N° et rue").replace("<input ",'<input data-adr="d" ')}<div class="grid2">${fl("cp","Code postal")}${fl("ville","Commune")}</div>${fl("tel","Téléphone","facultatif")}</div>
- <div class="card"><h3>Pour le chauffeur</h3>${fl("horaires","Horaires","ex. Lun–sam 9 h–12 h")}<label class="f">Consignes<textarea id="d-infos" placeholder="Badge, quai, documents à présenter…">${esc(d.infos)}</textarea></label></div>
+ <div class="pb"><div class="card"><label class="f">Rechercher le lieu<input type="search" id="d-cherche" data-lieu="d" placeholder="Nom ou adresse, ex. déchetterie Montereau" autocomplete="off"></label>
+  <span class="small muted">Choisissez une proposition : le nom, l'adresse et la position se remplissent seuls.</span><input type="hidden" id="d-lat"><input type="hidden" id="d-lon"></div>
+ <div class="card">${fl("nom","Nom","ex. Déchetterie de Vernou")}${fl("adr","N° et rue").replace("<input ",'<input data-adr="d" data-lat="d-lat" data-lon="d-lon" ')}<div class="grid2">${fl("cp","Code postal")}${fl("ville","Commune")}</div>${fl("tel","Téléphone","facultatif")}</div>
+ <div class="card"><h3>Horaires d'ouverture</h3>${horairesEditeur(d.horaires)}</div>
+ <div class="card"><h3>Pour le chauffeur</h3><label class="f">Consignes<textarea id="d-infos" placeholder="Badge, quai, documents à présenter…">${esc(d.infos)}</textarea></label></div>
  ${S.confirm?`<div class="confirm"><span class="grow">Supprimer cette déchetterie ? Les fiches liées prendront la plus proche.</span><button class="btn sm" data-act="noDel">Garder</button><button class="btn sm danger" data-act="yesDelDech">Supprimer</button></div>`:""}</div>
  <div class="pf">${isNew?"":`<button class="btn ghost danger" data-act="askDel">${I.trash}<span class="lbl">Supprimer</span></button>`}<span class="sp"></span><button class="btn" data-act="closePanel">Annuler</button><button class="btn pri" data-act="saveDech">Enregistrer</button></div></aside>`}
 
@@ -386,10 +390,13 @@ document.addEventListener("click",async e=>{
   case "mvStop":{const d=S.td,o=ordreCourant(d,[...d.sel]),i=+el.dataset.i,j=i+(+el.dataset.n);if(j<0||j>=o.length)return;
    [o[i],o[j]]=[o[j],o[i]];d.ord=o;d.manuel=true;recalculer();const y=scrollY;render();scrollTo({top:y});break}
   case "autoOrd":S.td.manuel=false;recalculer();render();break;
-  case "useProp":readTd();S.td.dech=proposeDech([...S.td.sel]);S.td.dechAuto=true;recalculer();render();break;
+  case "useProp":readTd();S.td.dech=proposeDech([...S.td.sel],S.td.date);S.td.dechAuto=true;recalculer();render();break;
+  case "horCopie":{const v=[0,1,2,3].map(k=>$(`#h-0-${k}`).value);[1,2,3,4].forEach(i=>v.forEach((x,k)=>$(`#h-${i}-${k}`).value=x));toast("Horaires du lundi copiés du mardi au vendredi");break}
   case "newDech":S.form={id:uid(),nom:"",adr:"",cp:"",ville:"",tel:"",horaires:"",infos:"",lat:null,lon:null};S.panel="dech";S.confirm=false;render();break;
-  case "saveDech":{const d=S.form;["nom","adr","cp","ville","tel","horaires","infos"].forEach(k=>d[k]=$("#d-"+k).value.trim());if(!d.nom||!d.adr){toast("Il faut un nom et une adresse.");return}
-   const ex=D(d.id),moved=!ex||!aPos(d)||ex.adr!==d.adr||ex.cp!==d.cp||ex.ville!==d.ville;
+  case "saveDech":{const d=S.form;["nom","adr","cp","ville","tel","infos"].forEach(k=>d[k]=$("#d-"+k).value.trim());d.horaires=lireEditeurHoraires(d.horaires);
+   if(!d.nom||!(d.adr||d.ville)){toast("Il faut un nom et une adresse.");return}
+   const ex=D(d.id),la=parseFloat($("#d-lat").value),lo=parseFloat($("#d-lon").value);let moved=!ex||!aPos(d)||ex.adr!==d.adr||ex.cp!==d.cp||ex.ville!==d.ville;
+   if(Number.isFinite(la)&&Number.isFinite(lo)){d.lat=la;d.lon=lo;moved=false}
    await enr(async()=>{if(moved)await placerFiche(d,true);await sauver("dechetteries",d);if(ex)Object.assign(ex,d);else DECH.push({...d});
     const sans=F.filter(f=>!f.dech&&aPos(f));sans.forEach(f=>f.dech=nearestDech(f));await sauverPlusieurs("fiches",sans);S.panel=null;
     toast(aPos(d)?"Déchetterie enregistrée":"Déchetterie enregistrée, adresse introuvable",3500)});break}
@@ -426,11 +433,13 @@ document.addEventListener("change",async e=>{
  if(id==="td-cam"||id==="td-ch"||id==="td-eq0"||id==="td-eq1"||id==="td-date"){readTd();render()}
  if(id==="td-dech"){readTd();S.td.dechAuto=false;recalculer();render()}
  if(id==="td-cam"){readTd();recalculer();render()}
+ // Le jour change : si la déchetterie est choisie automatiquement, en reprendre une ouverte ce jour-là.
+ if(id==="td-date"&&S.td&&S.td.dechAuto&&S.td.sel.size){const p=proposeDech([...S.td.sel],S.td.date);if(p!==S.td.dech){S.td.dech=p;recalculer();render()}}
  if(e.target.dataset.col!=null&&S.imp){S.imp.corresp[+e.target.dataset.col]=v;render()}
- if(id==="bulkTour"&&v){if(lectureSeule()){e.target.value="";return}if(v==="new"){const s=new Set(S.sel);go(()=>{openTourEditor(null);S.td.sel=s;if(S.td.dechAuto)S.td.dech=proposeDech([...s])});S.sel.clear();recalculer()}
+ if(id==="bulkTour"&&v){if(lectureSeule()){e.target.value="";return}if(v==="new"){const s=new Set(S.sel);go(()=>{openTourEditor(null);S.td.sel=s;if(S.td.dechAuto)S.td.dech=proposeDech([...s],S.td.date)});S.sel.clear();recalculer()}
   else{const t=T(v),n=S.sel.size,ids=[...new Set([...t.ids,...S.sel])];S.sel.clear();
    await enr(async()=>{const r=await calculerTournee(ids,t.dech,t.cam);const nt={...t,ids:r.ordre,trace:r.trace};await sauver("tournees",nt);Object.assign(t,nt)},`${n} fiche${n>1?"s":""} ajoutée${n>1?"s":""} à « ${tName(t)} »`)}}
- const p=e.target.closest("[data-pick]");if(p){readTd();p.checked?S.td.sel.add(p.dataset.pick):S.td.sel.delete(p.dataset.pick);if(S.td.dechAuto)S.td.dech=proposeDech([...S.td.sel]);recalculer();const y=scrollY;render();scrollTo({top:y})}
+ const p=e.target.closest("[data-pick]");if(p){readTd();p.checked?S.td.sel.add(p.dataset.pick):S.td.sel.delete(p.dataset.pick);if(S.td.dechAuto)S.td.dech=proposeDech([...S.td.sel],S.td.date);recalculer();const y=scrollY;render();scrollTo({top:y})}
  if(id==="phIn"&&e.target.files.length){if(lectureSeule())return;const fs=[...e.target.files];e.target.value="";lireFichiers(fs)}
  if(id==="xlIn"&&e.target.files.length){if(lectureSeule())return;const f=e.target.files[0];e.target.value="";
   try{const tab=await lireTableau(f);if(!tab.corps.length){toast("Ce fichier ne contient aucune ligne.");return}go(()=>{S.view="import";S.imp={tab,corresp:tab.tete.map(colonneDevinee)}})}catch(err){toast("Fichier illisible : "+err.message,4500)}}

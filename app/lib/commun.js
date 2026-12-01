@@ -40,7 +40,35 @@ let TODAY=dateLocale();
 const uid=()=>crypto.randomUUID();
 
 const D=id=>DECH.find(d=>d.id===id);
-const dechStop=id=>{const d=D(id);return d&&{...d,id:"D:"+id,isDech:true,prenom:"",email:"",infos:[d.horaires,d.infos].filter(Boolean).join(". ")}};
+const dechStop=id=>{const d=D(id);return d&&{...d,id:"D:"+id,isDech:true,prenom:"",email:"",infos:[horairesTexte(d.horaires),d.infos].filter(Boolean).join(". ")}};
+
+/* ---------- horaires d'ouverture : format OpenStreetMap « opening_hours » (sous-ensemble courant) ----------
+   « Mo-Fr 09:00-12:00,14:00-18:00; Sa 09:00-12:00 » ↔ 7 listes de créneaux [début, fin] en minutes, lundi d'abord.
+   Un jour absent est fermé. Un texte libre non reconnu reste affiché tel quel (ouverture inconnue). */
+const JOURS=["Mo","Tu","We","Th","Fr","Sa","Su"],JOURS_FR=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+const hm=s=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(s).trim());return m?+m[1]*60+ +m[2]:NaN};
+const hhmm=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+const hfr=n=>Math.floor(n/60)+"h"+(n%60?String(n%60).padStart(2,"0"):"");
+function lireHoraires(s){s=String(s||"").trim();if(!s)return null;if(s==="24/7")return JOURS.map(()=>[[0,1440]]);
+ const J="(?:Mo|Tu|We|Th|Fr|Sa|Su)",re=new RegExp(`^(${J}(?:\\s*-\\s*${J})?(?:\\s*,\\s*${J}(?:\\s*-\\s*${J})?)*)(?:\\s*,\\s*PH)?\\s+(.+)$`);
+ const sem=JOURS.map(()=>[]);let ok=false;
+ for(let r of s.split(";")){r=r.trim();if(!r||/^(PH|SH)\b/.test(r))continue;const m=re.exec(r);if(!m)return null;
+  const jours=new Set();for(const p of m[1].split(",")){const [a,b]=p.split("-").map(x=>JOURS.indexOf(x.trim()));if(b===undefined)jours.add(a);else for(let i=a;;i=(i+1)%7){jours.add(i);if(i===b)break}}
+  const t=m[2].trim(),cr=[];
+  if(!/^(off|closed)$/i.test(t))for(const p of t.split(",")){const x=/^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/.exec(p.trim());if(!x)return null;cr.push([hm(x[1]),hm(x[2])])}
+  jours.forEach(j=>sem[j]=cr.map(c=>[...c]));ok=true}
+ return ok?sem:null}
+function grouperJours(sem,cle,nomJour,sep){const out=[];
+ for(let i=0;i<7;){if(!sem[i].length){i++;continue}let j=i;while(j+1<7&&cle(sem[j+1])===cle(sem[i]))j++;
+  out.push((j>i?nomJour(i)+(j>i+1?sep:",")+nomJour(j):nomJour(i))+" "+cle(sem[i]));i=j+1}
+ return out}
+const ecrireHoraires=sem=>grouperJours(sem,c=>c.map(x=>hhmm(x[0])+"-"+hhmm(x[1])).join(","),i=>JOURS[i],"-").join("; ");
+/** Horaires lisibles : « Lun–Ven 9h–12h, 14h–18h · Sam 9h–12h ». */
+function horairesTexte(s){const sem=lireHoraires(s);if(!sem)return String(s||"");
+ const t=grouperJours(sem,c=>c.map(x=>hfr(x[0])+"–"+hfr(x[1])).join(", "),i=>JOURS_FR[i],"–");return t.length?t.join(" · "):"Fermé"}
+/** Créneaux du jour (date AAAA-MM-JJ) : [] si fermé, null si les horaires sont inconnus. */
+function creneauxJour(s,date){const sem=lireHoraires(s);if(!sem||!date)return null;return sem[(new Date(date+"T12:00").getDay()+6)%7]}
+const ouvertureJour=(d,date)=>{const c=creneauxJour(d&&d.horaires,date);return c==null?"":c.length?c.map(x=>hfr(x[0])+"–"+hfr(x[1])).join(", "):"fermée ce jour"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const G=id=>typeof id==="string"&&id.startsWith("D:")?dechStop(id.slice(2)):F.find(f=>f.id===id);
 const nb=n=>(+n||0).toLocaleString("fr-FR",{maximumFractionDigits:1});
@@ -65,7 +93,13 @@ function km(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++)s+=dis
 function minutes(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++){const l=leg(f[i],f[i+1]);s+=l?l.min:hav(f[i],f[i+1])/38*60}return s}
 const duree=ids=>minutes(ids)+ids.length*8;
 const nearestDech=p=>aPos(p)?(DECH.filter(aPos).reduce((b,d)=>!b||hav(p,d)<hav(p,b)?d:b,null)?.id||""):"";
-function proposeDech(ids){const n={};ids.forEach(id=>{const f=G(id);if(f&&f.dech&&D(f.dech))n[f.dech]=(n[f.dech]||0)+1});const best=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];return best?best[0]:""}
+/** Déchetterie la plus demandée par ces fiches ; un jour donné, celles fermées ce jour passent après (la plus proche ouverte sinon). */
+function proposeDech(ids,date){const n={};ids.forEach(id=>{const f=G(id);if(f&&f.dech&&D(f.dech))n[f.dech]=(n[f.dech]||0)+1});
+ const ferme=id=>{const c=creneauxJour(D(id).horaires,date);return!!c&&!c.length};
+ const best=Object.entries(n).sort((a,b)=>ferme(a[0])-ferme(b[0])||b[1]-a[1])[0];if(!best)return"";
+ if(ferme(best[0])){const pts=ids.map(G).filter(aPos);const ouvertes=DECH.filter(d=>aPos(d)&&!ferme(d.id));
+  if(pts.length&&ouvertes.length){const c={lat:pts.reduce((s,p)=>s+ +p.lat,0)/pts.length,lon:pts.reduce((s,p)=>s+ +p.lon,0)/pts.length};return ouvertes.reduce((b,d)=>!b||hav(c,d)<hav(c,b)?d:b,null).id}}
+ return best[0]}
 const seq=t=>t.dech&&D(t.dech)?[...t.ids,"D:"+t.dech]:t.ids;
 
 const T=id=>TOURS.find(x=>x.id===id);

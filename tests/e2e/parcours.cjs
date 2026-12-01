@@ -35,6 +35,9 @@ const erreurs = [];
   await ctx.route(/overpass/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ elements: [
     { type: "node", id: 1, lat: 48.38, lon: 2.93, tags: { amenity: "recycling", recycling_type: "centre", name: "Déchetterie de Montereau", "addr:city": "Montereau-Fault-Yonne", opening_hours: "Mo-Sa 09:00-12:00" } },
     { type: "way", id: 2, center: { lat: 48.41, lon: 2.71 }, tags: { amenity: "recycling", recycling_type: "centre" } }] }) }));
+  // Recherche d'un lieu par son nom (Photon).
+  await ctx.route(/photon\.komoot\.io/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ features: [
+    { geometry: { coordinates: [2.817, 48.3725] }, properties: { name: "Déchetterie de Moret-Veneux", street: "Route de Sens", postcode: "77250", city: "Moret-Loing-et-Orvanne", osm_key: "amenity", osm_value: "recycling" } }] }) }));
   await ctx.route(/posthog\.com/, (r) => { envoisPosthog++; r.fulfill({ body: "{}", contentType: "application/json" }); });
   // Parcours principal : cookies refusés (le bandeau est testé à part, à la fin).
   await ctx.addInitScript(() => { if (location.search.includes("cookies=neuf")) return; try { localStorage.setItem("tp-consentement", JSON.stringify({ ok: false, t: Date.now() })); } catch (e) {} });
@@ -128,7 +131,19 @@ const erreurs = [];
   await page.setInputFiles("#dxIn", path.join(SORTIE, "dech.csv")); await page.waitForSelector('[data-act="dImpOui"]:not([disabled])'); await shot("07e-dechetteries-import");
   if (!(await page.isVisible("text=Déchetterie de Moret"))) erreurs.push("import déchetteries : accents mal lus");
   await clic('[data-act="dImpOui"]'); await page.waitForFunction((n) => DECH.length === n + 2 && !S.busy, nDech, { timeout: 15000 });
-  if ((await page.evaluate(() => DECH.length)) !== nDech + 2) erreurs.push("déchetteries non ajoutées " + JSON.stringify(await page.evaluate(() => DECH.map((d) => d.nom))) + " avant " + nDech);
+  // Ajout à la main : recherche par nom, horaires jour par jour.
+  await page.waitForSelector(".toast", { state: "detached", timeout: 10000 }).catch(() => {});
+  await clic('[data-act="newDech"]'); await page.type("#d-cherche", "dechetterie moret", { delay: 10 });
+  await page.waitForSelector(".adr-sug li"); await page.click(".adr-sug li");
+  if ((await page.inputValue("#d-nom")) !== "Déchetterie de Moret-Veneux" || (await page.inputValue("#d-ville")) !== "Moret-Loing-et-Orvanne") erreurs.push("recherche du lieu : champs non remplis");
+  await page.fill("#h-0-0", "09:00"); await page.fill("#h-0-1", "12:00"); await page.fill("#h-0-2", "14:00"); await page.fill("#h-0-3", "18:00");
+  await clic('[data-act="horCopie"]'); await page.fill("#h-5-0", "09:00"); await page.fill("#h-5-1", "12:00"); await shot("07f-dechetterie-horaires");
+  await clic('[data-act="saveDech"]'); await page.waitForSelector(".panel", { state: "detached" });
+  const hor = await page.evaluate(() => { const d = DECH.find((x) => x.nom === "Déchetterie de Moret-Veneux"); return d && { h: d.horaires, pos: aPos(d), dim: ouvertureJour(d, "2026-12-06"), lun: ouvertureJour(d, "2026-12-07") }; });
+  if (!hor || hor.h !== "Mo-Fr 09:00-12:00,14:00-18:00; Sa 09:00-12:00" || !hor.pos || hor.dim !== "fermée ce jour" || hor.lun !== "9h–12h, 14h–18h") erreurs.push("horaires structurés : " + JSON.stringify(hor));
+  if ((await page.evaluate(() => DECH.length)) !== nDech + 3) erreurs.push(
+"déchetteries non ajoutées " + JSON.stringify(await page.evaluate(() => DECH.map((d) => d.nom))) + " avant " + nDech);
+  await shot("07g-dechetteries-liste");
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise");
   // RGPD : export Excel et JSON.
   for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {

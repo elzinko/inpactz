@@ -1,5 +1,5 @@
 /* Déchetteries : liste, import d'un tableau, et choix sur la carte parmi celles d'OpenStreetMap autour du dépôt. */
-const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 const sansAccent=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 /** Déjà dans la liste : même nom et même commune, ou à moins de 150 m d'une déchetterie connue. */
 const dejaConnue=o=>DECH.some(d=>(sansAccent(d.nom)===sansAccent(o.nom)&&sansAccent(d.ville)===sansAccent(o.ville))||(aPos(d)&&aPos(o)&&hav(d,o)<.15));
@@ -10,9 +10,20 @@ function dechView(){
  <input type="file" id="dxIn" accept=".xlsx,.xls,.ods,.csv" hidden></div></div>
  ${S.dimp?dechImportView():""}${S.dosm?dechOsmView():""}
  ${DECH.length?`<div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Adresse</th><th>Horaires</th><th class="hm">Téléphone</th><th>Fiches liées</th><th class="hm">Tournées à venir</th></tr></thead>
- <tbody>${DECH.map(d=>{const nf=F.filter(f=>f.dech===d.id).length,nt=TOURS.filter(t=>t.dech===d.id&&upcoming(t)).length;return `<tr data-dech="${d.id}"><td class="lead1"><b>${esc(d.nom)}</b></td><td>${esc(d.adr)}, ${esc(d.cp)} ${esc(d.ville)}</td><td class="small">${esc(d.horaires)}</td><td class="hm mono nw">${esc(d.tel)||'<span class="muted">—</span>'}</td><td class="mono">${nf}<span class="mo"> fiches liées</span></td><td class="hm mono">${nt}</td></tr>`}).join("")}</tbody></table></div>
+ <tbody>${DECH.map(d=>{const nf=F.filter(f=>f.dech===d.id).length,nt=TOURS.filter(t=>t.dech===d.id&&upcoming(t)).length;return `<tr data-dech="${d.id}"><td class="lead1"><b>${esc(d.nom)}</b></td><td>${esc(d.adr)}, ${esc(d.cp)} ${esc(d.ville)}</td><td class="small">${esc(horairesTexte(d.horaires))}${(()=>{const c=creneauxJour(d.horaires,TODAY);return c==null?"":`<br><span class="chip ${c.length?"ok":""}">${c.length?"Ouverte aujourd'hui":"Fermée aujourd'hui"}</span>`})()}</td><td class="hm mono nw">${esc(d.tel)||'<span class="muted">—</span>'}</td><td class="mono">${nf}<span class="mo"> fiches liées</span></td><td class="hm mono">${nt}</td></tr>`}).join("")}</tbody></table></div>
  ${S.dosm?"":`<div class="map" style="height:260px">${mapSVG(DECH.map(d=>"D:"+d.id),{h:260,route:false,labels:true})}</div>`}`
  :S.dosm||S.dimp?"":`<div class="empty">Aucune déchetterie pour l'instant. Choisissez-les sur la carte autour du dépôt, importez une liste, ou ajoutez-les une par une.</div>`}`}
+
+/* ---------- horaires : saisie jour par jour, deux créneaux ---------- */
+function horairesEditeur(s){const sem=lireHoraires(s),illisible=!!String(s||"").trim()&&!sem,v=sem||JOURS.map(()=>[]);
+ const t=(i,k)=>{const c=v[i][k>>1];return `<input type="time" step="300" id="h-${i}-${k}" value="${c?hhmm(c[k&1]===1440?1439:c[k&1]):""}" aria-label="${JOURS_FR[i]} ${["ouverture","fermeture"][k&1]} ${k<2?"1":"2"}">`};
+ return `${illisible?`<p class="note small">Horaires actuels, à ressaisir ci-dessous pour pouvoir vérifier l'ouverture le jour d'une tournée : <b>${esc(s)}</b></p>`:""}
+ <div class="hor"><span></span><span class="small muted">Matin ou journée</span><span class="small muted">Après-midi</span>
+ ${JOURS_FR.map((j,i)=>`<b>${j}</b><span class="hc">${t(i,0)}<span>–</span>${t(i,1)}</span><span class="hc">${t(i,2)}<span>–</span>${t(i,3)}</span>`).join("")}</div>
+ <div class="between"><span class="small muted">Jour sans horaire : fermé.</span><button type="button" class="btn ghost sm" data-act="horCopie">Copier lundi sur mar.–ven.</button></div>`}
+function lireEditeurHoraires(brut){
+ const sem=JOURS.map((_,i)=>{const c=[];for(const k of [0,2]){const a=hm($(`#h-${i}-${k}`).value),b=hm($(`#h-${i}-${k+1}`).value);if(a<b)c.push([a,b===1439?1440:b])}return c});
+ const s=ecrireHoraires(sem);return s||(String(brut||"").trim()&&!lireHoraires(brut)?brut:"")}
 
 /* ---------- import d'un tableau ---------- */
 const DEV_DECH=[["lat",/^(lat|latitude)$/i],["lon",/^(lon|lng|long|longitude)$/i],["cp",/^(cp|code ?postal|c\.p\.?)$/i],["ville",/^(ville|commune|localit)/i],
@@ -30,18 +41,20 @@ function lignesVersDech(tab){
   return o}).filter(o=>o.nom&&(o.adr||o.ville||aPos(o)))}
 function dechImportView(){const {nom,rows}=S.dimp,nNew=rows.filter(o=>!dejaConnue(o)).length;
  return `<div class="card"><div class="between"><h3>Import : ${esc(nom)}</h3><button class="btn ghost sm" data-act="dImpNon" aria-label="Fermer">${I.x}</button></div>
- ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Adresse</th><th>Horaires</th><th></th></tr></thead><tbody>${rows.slice(0,100).map(o=>`<tr style="cursor:default"><td><b>${esc(o.nom)}</b></td><td>${esc([o.adr,[o.cp,o.ville].filter(Boolean).join(" ")].filter(Boolean).join(", "))}</td><td class="small">${esc(o.horaires)}</td><td>${dejaConnue(o)?'<span class="chip">Déjà dans la liste</span>':'<span class="chip ok">Nouvelle</span>'}</td></tr>`).join("")}</tbody></table></div>`
+ ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Adresse</th><th>Horaires</th><th></th></tr></thead><tbody>${rows.slice(0,100).map(o=>`<tr style="cursor:default"><td><b>${esc(o.nom)}</b></td><td>${esc([o.adr,[o.cp,o.ville].filter(Boolean).join(" ")].filter(Boolean).join(", "))}</td><td class="small">${esc(horairesTexte(o.horaires))}</td><td>${dejaConnue(o)?'<span class="chip">Déjà dans la liste</span>':'<span class="chip ok">Nouvelle</span>'}</td></tr>`).join("")}</tbody></table></div>`
   :`<p class="small">Aucune déchetterie reconnue. Le tableau doit avoir une colonne « Nom » et une colonne « Adresse » (ou « Commune »).</p>`}
  <p class="small muted">Colonnes reconnues : nom, adresse, code postal, commune, téléphone, horaires, consignes, latitude et longitude. Les adresses sont placées sur la carte automatiquement.</p>
  <div class="row end"><button class="btn" data-act="dImpNon">Annuler</button><button class="btn pri" data-act="dImpOui" ${nNew&&!S.busy?"":"disabled"}>Importer ${nNew} déchetterie${nNew>1?"s":""}</button></div></div>`}
 
 /* ---------- choix sur la carte (OpenStreetMap, sans clé) ---------- */
 async function chercherDechOsm(rayonKm){
- const q=`[out:json][timeout:25];nwr["amenity"="recycling"]["recycling_type"="centre"](around:${Math.round(rayonKm*1000)},${(+DEPOT.lat).toFixed(5)},${(+DEPOT.lon).toFixed(5)});out center tags;`;
+ const a=`(around:${Math.round(rayonKm*1000)},${(+DEPOT.lat).toFixed(5)},${(+DEPOT.lon).toFixed(5)})`;
+ // Déchetteries, centres de transfert, et lieux dont le nom contient « déchetterie » (étiquetage variable dans OpenStreetMap).
+ const q=`[out:json][timeout:25];(nwr["amenity"="recycling"]["recycling_type"="centre"]${a};nwr["amenity"="waste_transfer_station"]${a};nwr["name"~"d[ée]chett?erie|recyclerie|ressourcerie",i]${a};);out center tags;`;
  let err="";
  for(const u of OVERPASS){try{const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"}});
-   if(!r.ok){err="HTTP "+r.status;continue}const j=await r.json();
-   return(j.elements||[]).map(osmVersDech).filter(Boolean).sort((a,b)=>a.km-b.km)}catch(e){err=e.message}}
+   if(!r.ok){err="HTTP "+r.status;continue}const j=await r.json();const vus=new Set();
+   return(j.elements||[]).map(osmVersDech).filter(o=>o&&!vus.has(o.osm)&&vus.add(o.osm)).sort((a,b)=>a.km-b.km)}catch(e){err=e.message}}
  throw new Error("Carte des déchetteries indisponible pour le moment ("+(err||"réseau")+"). Réessayez dans un instant.")}
 function osmVersDech(x){const t=x.tags||{},lat=x.lat??x.center?.lat,lon=x.lon??x.center?.lon;if(lat==null||lon==null)return null;
  const ville=t["addr:city"]||"";
@@ -53,7 +66,7 @@ function dechOsmView(){const o=S.dosm;
  const libres=(o.liste||[]).filter(x=>!dejaConnue(x)),n=libres.filter(x=>o.sel.has(x.osm)).length;
  return `<div class="card"><div class="between"><h3>Déchetteries autour du dépôt</h3><button class="btn ghost sm" data-act="dOsm" aria-label="Fermer">${I.x}</button></div>
  <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Rayon<select id="dRayon">${[10,20,30,50].map(k=>`<option value="${k}" ${o.rayon===k?"selected":""}>${k} km</option>`).join("")}</select></label>
-  <span class="small muted grow">${o.etat==="charge"?"Recherche…":o.etat==="err"?esc(o.err):`${(o.liste||[]).length} trouvée${(o.liste||[]).length>1?"s":""}. Touchez une déchetterie sur la carte ou cochez-la dans la liste.`}</span>
+  <span class="small muted grow">${o.etat==="charge"?"Recherche…":o.etat==="err"?esc(o.err):(o.liste||[]).length?`${o.liste.length} trouvée${o.liste.length>1?"s":""}. Touchez une déchetterie sur la carte ou cochez-la dans la liste.`:"Aucune déchetterie référencée dans OpenStreetMap dans ce rayon : élargissez le rayon, ou ajoutez-la avec « Ajouter » (recherche par nom)."}</span>
   ${o.etat==="err"?`<button class="btn sm" data-act="dOsmCharger">Réessayer</button>`:""}</div>
  <div class="map" style="height:360px"><div id="osmMap" style="height:100%"></div></div>
  ${(o.liste||[]).length?`<div class="osm-liste">${o.liste.map(x=>{const deja=dejaConnue(x);return `<label class="osm-l${deja?" deja":""}"><input type="checkbox" data-osm="${esc(x.osm)}" ${deja?"checked disabled":o.sel.has(x.osm)?"checked":""}><span class="grow"><b>${esc(x.nom)}</b><br><span class="small muted">${esc([x.adr,[x.cp,x.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ")||"Adresse complétée à l'ajout")} · ${nb(x.km)} km${deja?" · déjà dans la liste":""}</span></span></label>`}).join("")}</div>`:""}

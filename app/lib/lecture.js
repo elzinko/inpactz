@@ -209,6 +209,14 @@ async function suggererAdresses(q){
   try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();
    return(j.features||[]).map(x=>({label:x.properties.label||"",rue:x.properties.name||"",cp:x.properties.postcode||"",ville:x.properties.city||"",lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]}))}catch(e){}}
  return[]}
+/** Recherche d'un lieu par son nom ou son adresse (Photon, données OpenStreetMap, sans clé). */
+async function chercherLieux(q){
+ const u=new URL("https://photon.komoot.io/api/");u.searchParams.set("q",q.slice(0,200));u.searchParams.set("limit","6");u.searchParams.set("lang","fr");
+ if(typeof DEPOT!=="undefined"&&DEPOT&&aPos(DEPOT)){u.searchParams.set("lat",(+DEPOT.lat).toFixed(4));u.searchParams.set("lon",(+DEPOT.lon).toFixed(4))}
+ try{const r=await fetch(u);if(!r.ok)return[];const j=await r.json();
+  return(j.features||[]).map(x=>{const p=x.properties||{},rue=[p.housenumber,p.street].filter(Boolean).join(" ");
+   return{nom:p.name||"",rue:rue||(p.type==="street"?p.name||"":""),cp:p.postcode||"",ville:p.city||p.locality||p.district||"",lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0],
+    label:[p.name,rue,[p.postcode,p.city].filter(Boolean).join(" ")].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(", ")}}).filter(x=>x.label)}catch(e){return[]}}
 if(typeof document!=="undefined")(()=>{let box=null,cible=null,liste=[],minuteur=0,n=0,actif=-1;
  const h=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
  const fermer=()=>{if(box)box.remove();box=null;liste=[];actif=-1};
@@ -216,11 +224,13 @@ if(typeof document!=="undefined")(()=>{let box=null,cible=null,liste=[],minuteur
   const r=cible.getBoundingClientRect();Object.assign(box.style,{left:r.left+"px",top:r.bottom+2+"px",width:r.width+"px"});
   box.innerHTML=liste.map((s,i)=>`<li role="option" data-i="${i}"${i===actif?' aria-selected="true"':""}>${h(s.label)}</li>`).join("")};
  const choisir=s=>{const p=cible.dataset.adr,set=(id,v)=>{const e=id&&document.getElementById(id);if(e)e.value=v};
-  if(p){cible.value=s.rue;set(p+"-cp",s.cp);set(p+"-ville",s.ville)}else cible.value=s.label;
+  const l=cible.dataset.lieu;
+  if(l!==undefined){cible.value=s.label;if(s.nom)set(l+"-nom",s.nom);set(l+"-adr",s.rue);set(l+"-cp",s.cp);set(l+"-ville",s.ville);set(l+"-lat",s.lat);set(l+"-lon",s.lon)}
+  else if(p){cible.value=s.rue;set(p+"-cp",s.cp);set(p+"-ville",s.ville)}else cible.value=s.label;
   set(cible.dataset.lat,s.lat);set(cible.dataset.lon,s.lon);fermer()};
- document.addEventListener("input",e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||!el.hasAttribute("data-adr"))return;cible=el;clearTimeout(minuteur);
+ document.addEventListener("input",e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||!(el.hasAttribute("data-adr")||el.hasAttribute("data-lieu")))return;cible=el;clearTimeout(minuteur);
   const q=el.value.trim();if(q.length<4){fermer();return}
-  minuteur=setTimeout(async()=>{const k=++n,l=await suggererAdresses(q);if(k!==n||cible!==el||document.activeElement!==el)return;liste=l;actif=-1;l.length?montrer():fermer()},250)});
+  minuteur=setTimeout(async()=>{const k=++n,l=await(el.hasAttribute("data-lieu")?chercherLieux(q):suggererAdresses(q));if(k!==n||cible!==el||document.activeElement!==el)return;liste=l;actif=-1;l.length?montrer():fermer()},250)});
  document.addEventListener("keydown",e=>{if(!box||e.target!==cible)return;
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();actif=(actif+(e.key==="ArrowDown"?1:liste.length-1))%liste.length;montrer()}
   else if(e.key==="Enter"&&actif>=0){e.preventDefault();choisir(liste[actif])}else if(e.key==="Escape"){e.stopPropagation();fermer()}},true);
