@@ -107,6 +107,8 @@ const erreurs = [];
   await page.waitForSelector("text=Tournée envoyée", { timeout: 60000 });
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await page.waitForTimeout(400); await shot("06-planning-jour");
+  await clic('[data-act="printDay"]');
+  if ((await page.$$eval("#impression .feuille", (xs) => xs.length)) !== 1) erreurs.push("feuilles du jour absentes");
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise"); await page.waitForTimeout(300); await shot("07-compte");
   // RGPD : export Excel et JSON.
   for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {

@@ -146,3 +146,4 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
  #impression .nw{white-space:nowrap}
  #impression .sig{margin-top:14px}
 }
+@media print{#impression .feuille+.feuille{break-before:page}}

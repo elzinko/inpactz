@@ -104,7 +104,7 @@ function planning(){
   <div class="days">${[0,1,2,3,4,5,6].map(n=>{const x=addDays(S.pstart,n),dt=new Date(x+"T12:00:00"),c=TOURS.filter(t=>t.date===x).length;
    return `<button class="dcell ${x===d?"on":""} ${x===TODAY?"today":""}" data-act="pday" data-d="${x}"><span class="wd">${dt.toLocaleDateString("fr-FR",{weekday:"short"}).replace(".","")}</span><b>${dt.getDate()}</b><span class="mo2">${dt.toLocaleDateString("fr-FR",{month:"short"}).replace(".","")}</span><span class="dots">${c?Array(Math.min(c,4)).fill('<i></i>').join(""):""}</span></button>`}).join("")}</div>
   <button class="btn ghost sar" data-act="pwk" data-n="7" aria-label="Semaine suivante">${I.next}</button></div></div>
- ${ts.length?`<div class="stats"><div class="stat"><b>${ts.length}</b><span>Tournées</span></div><div class="stat"><b>${ts.reduce((a,t)=>a+t.ids.length,0)}</b><span>Clients</span></div><div class="stat"><b>${nb(ts.reduce((a,t)=>a+km(seq(t)),0))}</b><span>km</span></div><div class="stat"><b>${people.size}</b><span>Personnes</span></div></div>
+ ${ts.length?`<div class="between" style="align-items:flex-end;flex-wrap:wrap;gap:10px"><div class="stats"><div class="stat"><b>${ts.length}</b><span>Tournées</span></div><div class="stat"><b>${ts.reduce((a,t)=>a+t.ids.length,0)}</b><span>Clients</span></div><div class="stat"><b>${nb(ts.reduce((a,t)=>a+km(seq(t)),0))}</b><span>km</span></div><div class="stat"><b>${people.size}</b><span>Personnes</span></div></div><button class="btn sm" data-act="printDay">${I.doc}Imprimer les feuilles de route</button></div>
  <div class="pgrid">${ts.map(t=>{const [l,c]=statut(t);return `<button class="fitem tcard" data-tour="${t.id}"><span class="between" style="color:var(--ink)"><b>${esc(tName(t))}</b><span class="chip ${c}">${l}</span></span>
   <span class="crew">${I.truck}<b>${esc(CAMn(t.cam))}</b>${t.cam?`<span>${esc(CAM.find(c=>c.id===t.cam).desc)}</span>`:""}</span>
   <span class="crew">${I.users}<span><b>${esc(CHn(t.ch))}</b>${t.eq&&t.eq.length?" + "+t.eq.map(PN).map(esc).join(", "):' <span class="chip warn">sans équipier</span>'}</span></span>
@@ -169,17 +169,18 @@ function tedit(){
 
 /* Feuille de route imprimable (ou PDF) : l'ordre de passage avec adresses, téléphones, consignes et cases à cocher.
    Les notes internes ne sont pas imprimées : la feuille part dans le camion. */
-function feuilleRoute(){
- const d=S.td,sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id),ord=ordreCourant(d,sel),full=sel.length&&d.dech&&D(d.dech)?[...ord,"D:"+d.dech]:ord,hr=horaires(full);
- const eq=[d.ch?CHn(d.ch):"",...d.eq.map(PN)].filter(Boolean);
+function feuilleRoute(t){
+ const full=seq(t),hr=horaires(full),eq=[t.ch?CHn(t.ch):"",...(t.eq||[]).map(PN)].filter(Boolean);
  const ligne=(id,j)=>{const g=G(id);return `<tr><td class="n">${g.isDech?"Dé":j+1}</td><td><b>${esc(g.isDech?g.nom:fullName(g))}</b><br>${esc(g.adr)}<br>${esc(g.cp)} ${esc(g.ville)}</td><td class="nw">${esc(g.tel||"")}</td><td>${esc(g.infos||"")}</td><td class="nw">${fh(hr.arr[j])}</td><td class="nw">☐ Fait<br>☐ Pas fait</td></tr>`};
- return `<h1>Feuille de route · ${esc(d.date?fdate(d.date):"tournée non planifiée")}</h1>
- <p>${esc(COMPTE?.entreprise?.nom||"")}${d.cam?` · Camion <b>${esc(CAMn(d.cam))}</b>`:""}${eq.length?` · Équipe <b>${eq.map(esc).join(", ")}</b>`:""}</p>
- <p>${sel.length} client${sel.length>1?"s":""} · ${nb(km(full))} km · ${fdur(duree(full))} estimées · départ ${fh(hr.dep)}, retour vers ${fh(hr.fin)}</p>
+ return `<section class="feuille"><h1>Feuille de route · ${esc(t.date?fdate(t.date):"tournée non planifiée")}</h1>
+ <p>${esc(COMPTE?.entreprise?.nom||"")}${t.cam?` · Camion <b>${esc(CAMn(t.cam))}</b>`:""}${eq.length?` · Équipe <b>${eq.map(esc).join(", ")}</b>`:""}</p>
+ <p>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(full))} km · ${fdur(duree(full))} estimées · départ ${fh(hr.dep)}, retour vers ${fh(hr.fin)}</p>
  <p>Départ et retour : ${esc(DEPOT.adr||"dépôt")}</p>
  <table><thead><tr><th>N°</th><th>Client et adresse</th><th>Téléphone</th><th>Consignes</th><th>Vers</th><th>Résultat</th></tr></thead><tbody>${full.map(ligne).join("")}</tbody></table>
  <p class="sig">Heure de départ réelle : ........ &nbsp; Heure de retour : ........ &nbsp; Km compteur : ........ / ........</p>
- <p class="sig">Observations :</p>`}
+ <p class="sig">Observations :</p></section>`}
+/* Tournée en cours d'édition, avec l'ordre affiché (même non enregistrée). */
+function tdTournee(){const d=S.td,sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);return{date:d.date,ch:d.ch,cam:d.cam,eq:d.eq,dech:sel.length?d.dech:"",ids:ordreCourant(d,sel)}}
 function imprimer(html){let el=$("#impression");if(!el){el=document.createElement("div");el.id="impression";document.body.appendChild(el)}
  el.innerHTML=html;window.print()}
 addEventListener("afterprint",()=>{const el=$("#impression");if(el)el.innerHTML=""});
@@ -365,7 +366,8 @@ document.addEventListener("click",async e=>{
     toast(n.envoyee?`Tournée envoyée à ${CHn(n.ch)}`:"Tournée enregistrée")});scrollTo({top:0});break}
   case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
    await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
-  case "printTour":readTd();imprimer(feuilleRoute());Suivi.evenement("feuille_route");break;
+  case "printDay":{const ts=dayTours(S.pday).filter(t=>t.ids.length);if(!ts.length)return;imprimer(ts.map(feuilleRoute).join(""));Suivi.evenement("feuille_route",{tournees:ts.length});break}
+  case "printTour":readTd();imprimer(feuilleRoute(tdTournee()));Suivi.evenement("feuille_route");break;
   case "dupTour":readTd();S.td={...S.td,id:null,nom:"",sel:new Set(S.td.sel),ord:[...(S.td.ord||[])]};render();toast("Copie prête, à enregistrer");break;
   case "newCam":S.form={id:uid(),nom:"",desc:"",immat:""};S.panel="cam";S.confirm=false;render();break;
   case "saveCam":{const c=S.form;["nom","desc","immat"].forEach(k=>c[k]=$("#k-"+k).value.trim());if(!c.nom){toast("Indiquez un nom.");return}
