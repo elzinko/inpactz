@@ -4,12 +4,16 @@ const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:
 const sb=CONFIG.supabaseUrl&&typeof supabase!=="undefined"?supabase.createClient(CONFIG.supabaseUrl,CONFIG.supabaseCle,{auth:{persistSession:false}}):null;
 const S={me:null,jeton:LS.get("ch-jeton"),ent:LS.get("ch-entreprise")||"",noms:null,pick:LS.get("ch-nom")||"",tour:null,mode:"un",entNom:"",charge:false};
 const CT=()=>T(S.tour);
+/* Écran allumé pendant une tournée ouverte (le téléphone sert de GPS et de liste). */
+let verrou=null;
+async function verrouEcran(on){try{if(on&&!verrou&&"wakeLock" in navigator&&document.visibilityState==="visible"){verrou=await navigator.wakeLock.request("screen");verrou.addEventListener("release",()=>{verrou=null})}
+ else if(!on&&verrou){const v=verrou;verrou=null;await v.release()}}catch(e){}}
 function render(){
  $("#sub").textContent=S.me?`${S.entNom?S.entNom+" · ":""}${CHn(S.me)}`:"Appli chauffeur";
  $("#topR").innerHTML=S.me?`<button class="btn ghost sm" data-act="logout">${I.out}Sortir</button>`:"";
  $("#main").innerHTML=!sb?`<div class="empty">Service pas encore configuré.</div>`:!S.me?(S.jeton&&!S.charge?`<div class="empty">Chargement…</div>`:login()):CT()?tourView():S.past?pastView():home();
  $("#bottom").innerHTML=S.me&&CT()&&S.mode==="un"&&seq(CT()).length?dock():"";
- monterCartes();
+ monterCartes();verrouEcran(!!(S.me&&CT()));
 }
 function login(){
  if(!S.noms)return `<div class="login"><h2>Connexion</h2><p class="lead">Tapez le code de votre entreprise. Le bureau vous l'a donné.</p>
