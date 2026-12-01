@@ -5,8 +5,11 @@ const sb=CONFIG.supabaseUrl&&typeof supabase!=="undefined"?supabase.createClient
 const S={me:null,jeton:LS.get("ch-jeton"),ent:LS.get("ch-entreprise")||"",noms:null,pick:LS.get("ch-nom")||"",tour:null,mode:"un",entNom:"",charge:false};
 const CT=()=>T(S.tour);
 /* Écran allumé pendant une tournée ouverte (le téléphone sert de GPS et de liste). */
-let verrou=null;
-async function verrouEcran(on){try{if(on&&!verrou&&"wakeLock" in navigator&&document.visibilityState==="visible"){verrou=await navigator.wakeLock.request("screen");verrou.addEventListener("release",()=>{verrou=null})}
+let verrou=null,verrouDemande=false,verrouVoulu=false;
+async function verrouEcran(on){verrouVoulu=on;try{
+ if(on&&!verrou&&!verrouDemande&&"wakeLock" in navigator&&document.visibilityState==="visible"){verrouDemande=true;
+  try{const v=await navigator.wakeLock.request("screen");v.addEventListener("release",()=>{if(verrou===v)verrou=null});verrou=v}finally{verrouDemande=false}
+  if(!verrouVoulu)verrouEcran(false)}
  else if(!on&&verrou){const v=verrou;verrou=null;await v.release()}}catch(e){}}
 function render(){
  $("#sub").textContent=S.me?`${S.entNom?S.entNom+" · ":""}${CHn(S.me)}`:"Appli chauffeur";
