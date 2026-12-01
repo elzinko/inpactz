@@ -87,6 +87,12 @@ const erreurs = [];
   await page.selectOption("#td-cam", await page.$eval("#td-cam option:nth-child(2)", (o) => o.value));
   await page.selectOption("#td-eq0", await page.$eval("#td-eq0 option:nth-child(2)", (o) => o.value));
   await page.waitForTimeout(500); await shot("05-tournee-editeur");
+  // Feuille de route imprimable.
+  await page.evaluate(() => { window.print = () => {}; });
+  await clic('[data-act="printTour"]');
+  const lignes = await page.$$eval("#impression tbody tr", (xs) => xs.length);
+  if (lignes !== 5) erreurs.push("feuille de route : " + lignes + " lignes au lieu de 5");
+  await page.emulateMedia({ media: "print" }); await page.screenshot({ path: `${SORTIE}/05c-feuille-route.png`, fullPage: true }); await page.emulateMedia({ media: "screen" });
   const info = await page.evaluate(() => ({ ord: S.td.ord, routier: (S.td.trace || []).filter((l) => l.route).length, legs: (S.td.trace || []).length, alerte: S.td.alerte || "" }));
   console.log("Tournée :", JSON.stringify(info));
   // Ordre à la main : descendre le 1er arrêt, vérifier, puis le remonter (l'ordre manuel est gardé à l'enregistrement).

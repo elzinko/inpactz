@@ -165,7 +165,24 @@ function tedit(){
    <ol class="steps">${(hr=>full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li><span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span><span class="eta">vers ${fh(hr.arr[j])}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join(""))(horaires(full))}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
  </div></div>
  <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button><button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>`:""}<span class="grow"></span>
-  <button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
+  ${sel.length?`<button class="btn ghost" data-act="printTour">${I.doc}Imprimer</button>`:""}<button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
+
+/* Feuille de route imprimable (ou PDF) : l'ordre de passage avec adresses, téléphones, consignes et cases à cocher.
+   Les notes internes ne sont pas imprimées : la feuille part dans le camion. */
+function feuilleRoute(){
+ const d=S.td,sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id),ord=ordreCourant(d,sel),full=sel.length&&d.dech&&D(d.dech)?[...ord,"D:"+d.dech]:ord,hr=horaires(full);
+ const eq=[d.ch?CHn(d.ch):"",...d.eq.map(PN)].filter(Boolean);
+ const ligne=(id,j)=>{const g=G(id);return `<tr><td class="n">${g.isDech?"Dé":j+1}</td><td><b>${esc(g.isDech?g.nom:fullName(g))}</b><br>${esc(g.adr)}<br>${esc(g.cp)} ${esc(g.ville)}</td><td class="nw">${esc(g.tel||"")}</td><td>${esc(g.infos||"")}</td><td class="nw">${fh(hr.arr[j])}</td><td class="nw">☐ Fait<br>☐ Pas fait</td></tr>`};
+ return `<h1>Feuille de route · ${esc(d.date?fdate(d.date):"tournée non planifiée")}</h1>
+ <p>${esc(COMPTE?.entreprise?.nom||"")}${d.cam?` · Camion <b>${esc(CAMn(d.cam))}</b>`:""}${eq.length?` · Équipe <b>${eq.map(esc).join(", ")}</b>`:""}</p>
+ <p>${sel.length} client${sel.length>1?"s":""} · ${nb(km(full))} km · ${fdur(duree(full))} estimées · départ ${fh(hr.dep)}, retour vers ${fh(hr.fin)}</p>
+ <p>Départ et retour : ${esc(DEPOT.adr||"dépôt")}</p>
+ <table><thead><tr><th>N°</th><th>Client et adresse</th><th>Téléphone</th><th>Consignes</th><th>Vers</th><th>Résultat</th></tr></thead><tbody>${full.map(ligne).join("")}</tbody></table>
+ <p class="sig">Heure de départ réelle : ........ &nbsp; Heure de retour : ........ &nbsp; Km compteur : ........ / ........</p>
+ <p class="sig">Observations :</p>`}
+function imprimer(html){let el=$("#impression");if(!el){el=document.createElement("div");el.id="impression";document.body.appendChild(el)}
+ el.innerHTML=html;window.print()}
+addEventListener("afterprint",()=>{const el=$("#impression");if(el)el.innerHTML=""});
 
 /* ---------- chauffeurs ---------- */
 function chauffeurs(){
@@ -348,6 +365,7 @@ document.addEventListener("click",async e=>{
     toast(n.envoyee?`Tournée envoyée à ${CHn(n.ch)}`:"Tournée enregistrée")});scrollTo({top:0});break}
   case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
    await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
+  case "printTour":readTd();imprimer(feuilleRoute());Suivi.evenement("feuille_route");break;
   case "dupTour":readTd();S.td={...S.td,id:null,nom:"",sel:new Set(S.td.sel),ord:[...(S.td.ord||[])]};render();toast("Copie prête, à enregistrer");break;
   case "newCam":S.form={id:uid(),nom:"",desc:"",immat:""};S.panel="cam";S.confirm=false;render();break;
   case "saveCam":{const c=S.form;["nom","desc","immat"].forEach(k=>c[k]=$("#k-"+k).value.trim());if(!c.nom){toast("Indiquez un nom.");return}
