@@ -97,3 +97,6 @@ node tests/test_lecture.cjs           # lecture des fiches et import Excel
 tests/sql/run.sh                      # migrations, règles d'accès et purge RGPD sur un Postgres local
 node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur, export, suppression, bandeau cookies (Chromium, base simulée)
 ```
+- **Gabarit par camion** (`0009_gabarit_camion.sql`) : colonne `camions.vehicule` (type, hauteur, largeur, longueur, poids), réglée dans la fiche du camion ; l'itinéraire d'une tournée utilise le gabarit de son camion (à défaut, l'ancien gabarit du compte).
+- **Déchetteries** : import d'un tableau (Excel/CSV) depuis l'onglet Déchetteries, ou choix sur la carte parmi les déchetteries OpenStreetMap (Overpass, `amenity=recycling` + `recycling_type=centre`) autour du dépôt, sans clé.
+- **Saisie aidée des adresses** : `<input data-adr>` propose des adresses (API Adresse / Géoplateforme, sans clé) pour le dépôt, les fiches et les déchetteries.

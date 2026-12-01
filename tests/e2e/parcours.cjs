@@ -22,13 +22,19 @@ const erreurs = [];
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ body: PNG, contentType: "image/png" }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await ctx.route(/geopf\.fr|api-adresse/, (r) => {
-    const q = new URL(r.request().url()).searchParams.get("q").toLowerCase();
+    const u = new URL(r.request().url());
+    if (u.pathname.includes("reverse")) return r.fulfill({ body: JSON.stringify({ features: [{ geometry: { coordinates: [+u.searchParams.get("lon"), +u.searchParams.get("lat")] }, properties: { name: "Route de la Plaine", postcode: "77130", city: "Montereau-Fault-Yonne", label: "Route de la Plaine 77130 Montereau-Fault-Yonne" } }] }), contentType: "application/json" });
+    const q = u.searchParams.get("q").toLowerCase();
     const k = Object.keys(COORDS).find((x) => q.includes(x));
     const feats = k ? [{ geometry: { coordinates: [COORDS[k][1], COORDS[k][0]] }, properties: { label: q, score: 0.9 } }] : [];
     r.fulfill({ body: JSON.stringify({ features: feats }), contentType: "application/json" });
   });
   // PostHog : aucun envoi réel ; on compte les requêtes.
   let envoisPosthog = 0;
+  // Déchetteries OpenStreetMap (Overpass) autour du dépôt.
+  await ctx.route(/overpass/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ elements: [
+    { type: "node", id: 1, lat: 48.38, lon: 2.93, tags: { amenity: "recycling", recycling_type: "centre", name: "Déchetterie de Montereau", "addr:city": "Montereau-Fault-Yonne", opening_hours: "Mo-Sa 09:00-12:00" } },
+    { type: "way", id: 2, center: { lat: 48.41, lon: 2.71 }, tags: { amenity: "recycling", recycling_type: "centre" } }] }) }));
   await ctx.route(/posthog\.com/, (r) => { envoisPosthog++; r.fulfill({ body: "{}", contentType: "application/json" }); });
   // Parcours principal : cookies refusés (le bandeau est testé à part, à la fin).
   await ctx.addInitScript(() => { if (location.search.includes("cookies=neuf")) return; try { localStorage.setItem("tp-consentement", JSON.stringify({ ok: false, t: Date.now() })); } catch (e) {} });
@@ -59,7 +65,7 @@ const erreurs = [];
     ["Bernard", "Louis", "06 00 00 00 08", "30 rue du Collège", "77130", "Montereau-Fault-Yonne", "3e étage"]]);
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Clients");
   fs.writeFileSync(path.join(SORTIE, "clients.xlsx"), XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
-  await clic('.side [data-nav="import"]');
+  await clic('.side [data-nav="fiches"]');
   await page.setInputFiles("#xlIn", path.join(SORTIE, "clients.xlsx"));
   await page.waitForSelector("text=Import Excel"); await shot("02-import-excel");
   await clic('[data-act="impXls"]');
@@ -70,7 +76,7 @@ const erreurs = [];
   const img = await ctx.newPage(); await img.setViewportSize({ width: 900, height: 600 });
   await img.setContent(`<body style="margin:40px;font:28px Arial;background:#fff;color:#111"><h2>FICHE CLIENT</h2><p>Nom : GARNIER &nbsp; Prénom : Sophie</p><p>5 rue de la Mairie</p><p>77300 Fontainebleau</p><p>Tél : 06 11 22 33 44</p><p>Infos : portail vert</p></body>`);
   await img.screenshot({ path: path.join(SORTIE, "fiche-photo.png") }); await img.close();
-  await clic('.side [data-nav="import"]');
+  await clic('.side [data-nav="fiches"]');
   await page.setInputFiles("#phIn", path.join(SORTIE, "fiche-photo.png"));
   await page.waitForSelector(".panel #p-nom", { timeout: 120000 });
   const lu = await page.evaluate(() => ({ nom: $("#p-nom").value, prenom: $("#p-prenom").value, tel: $("#p-tel").value, adr: $("#p-adr").value, cp: $("#p-cp").value, ville: $("#p-ville").value }));
@@ -86,6 +92,8 @@ const erreurs = [];
   await page.fill("#td-date", auj); await page.dispatchEvent("#td-date", "change");
   await page.selectOption("#td-cam", await page.$eval("#td-cam option:nth-child(2)", (o) => o.value));
   await page.selectOption("#td-eq0", await page.$eval("#td-eq0 option:nth-child(2)", (o) => o.value));
+  // Changer de camion relance le calcul (gabarit propre à chaque camion) : attendre la fin.
+  await page.waitForFunction(() => !S.td.calc, null, { timeout: 60000 });
   await page.waitForTimeout(500); await shot("05-tournee-editeur");
   const info = await page.evaluate(() => ({ ord: S.td.ord, routier: (S.td.trace || []).filter((l) => l.route).length, legs: (S.td.trace || []).length, alerte: S.td.alerte || "" }));
   console.log("Tournée :", JSON.stringify(info));
@@ -102,6 +110,26 @@ const erreurs = [];
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await page.waitForTimeout(400); await shot("06-planning-jour");
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise"); await page.waitForTimeout(300); await shot("07-compte");
+  // Saisie aidée de l'adresse du dépôt : la suggestion remplit aussi la position.
+  await page.fill("#a-depot", ""); await page.type("#a-depot", "rue de champagne", { delay: 10 });
+  await page.waitForSelector(".adr-sug li"); await shot("07b-adresse-aidee"); await page.click(".adr-sug li");
+  if (!(await page.$eval("#a-lat", (e) => e.value))) erreurs.push("saisie aidée : position non remplie");
+  // Gabarit propre à chaque camion.
+  await clic('.side [data-nav="chauffeurs"]'); await clic("[data-cam]"); await page.waitForSelector("#k-hauteur");
+  await page.fill("#k-hauteur", "4,1"); await page.selectOption("#k-type", "poids_lourd"); await shot("07c-camion-gabarit"); await clic('[data-act="saveCam"]');
+  await page.waitForSelector(".panel", { state: "detached" });
+  if (!(await page.evaluate(() => CAM.some((c) => c.veh && c.veh.hauteur === 4.1 && c.veh.type === "poids_lourd")))) erreurs.push("gabarit du camion non enregistré");
+  // Déchetteries : choix sur la carte autour du dépôt, puis import d'une liste.
+  await clic('.side [data-nav="dech"]'); const nDech = await page.evaluate(() => DECH.length);
+  await clic('[data-act="dOsm"]'); await page.waitForSelector(".osm-l input:not([disabled])");
+  await page.check(".osm-l input:not([disabled])"); await page.waitForTimeout(300); await shot("07d-dechetteries-carte");
+  await clic('[data-act="dOsmAjout"]'); await page.waitForSelector("text=déchetterie ajoutée", { timeout: 15000 });
+  fs.writeFileSync(path.join(SORTIE, "dech.csv"), "Nom;Adresse;Code postal;Ville;Horaires\nDéchetterie de Moret;Rue des Prés;77250;Moret;Lun-sam\n");
+  await page.setInputFiles("#dxIn", path.join(SORTIE, "dech.csv")); await page.waitForSelector('[data-act="dImpOui"]:not([disabled])'); await shot("07e-dechetteries-import");
+  if (!(await page.isVisible("text=Déchetterie de Moret"))) erreurs.push("import déchetteries : accents mal lus");
+  await clic('[data-act="dImpOui"]'); await page.waitForFunction((n) => DECH.length === n + 2 && !S.busy, nDech, { timeout: 15000 });
+  if ((await page.evaluate(() => DECH.length)) !== nDech + 2) erreurs.push("déchetteries non ajoutées " + JSON.stringify(await page.evaluate(() => DECH.map((d) => d.nom))) + " avant " + nDech);
+  await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise");
   // RGPD : export Excel et JSON.
   for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {
     const [dl] = await Promise.all([page.waitForEvent("download"), clic(`[data-act="${act}"]`)]);

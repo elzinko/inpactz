@@ -124,3 +124,11 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 .mapping td,.mapping th{white-space:nowrap}
 .tabs.nav button[data-nav=compte]{display:none}
 .mv{display:flex;gap:2px}.mv .btn{min-height:36px;padding:4px 10px}
+
+/* Déchetteries autour du dépôt */
+.pin.osm{background:var(--surface);color:var(--info);border:2px solid var(--info)}
+.osm-liste{display:flex;flex-direction:column;gap:2px;max-height:320px;overflow:auto}
+.osm-l{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:8px;cursor:pointer}
+.osm-l:hover{background:var(--surface2)}
+.osm-l input{flex:none;width:18px;height:18px;margin-top:2px}
+.osm-l.deja{opacity:.6;cursor:default}

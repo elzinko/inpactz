@@ -111,3 +111,8 @@ textarea{min-height:76px;resize:vertical}
 .pin.dim{opacity:.6}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:400}
 .map{isolation:isolate}.map.mfs{isolation:auto}
+
+/* Saisie aidée des adresses */
+.adr-sug{position:fixed;z-index:1000;margin:0;padding:4px;list-style:none;background:var(--surface,#fff);color:var(--ink);border:1px solid var(--line,#ccc);border-radius:8px;box-shadow:0 6px 20px #0003;max-height:260px;overflow:auto}
+.adr-sug li{padding:8px 10px;border-radius:6px;cursor:pointer;font-size:.92rem}
+.adr-sug li:hover,.adr-sug li[aria-selected]{background:var(--surface2,#eee)}

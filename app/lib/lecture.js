@@ -159,7 +159,11 @@ function ficheDepuisTexte(texte){
 /* ---------- Excel / CSV ---------- */
 async function lireTableau(fichier){
  await chargerScript("/vendor/xlsx/xlsx.full.min.js");
- const buf=await fichier.arrayBuffer();const wb=XLSX.read(buf,{type:"array",cellDates:false,raw:false});
+ const buf=await fichier.arrayBuffer();let wb;
+ // CSV : UTF-8 si possible (accents), sinon l'encodage Windows d'Excel.
+ if(/\.csv$/i.test(fichier.name||"")||/csv/i.test(fichier.type||"")){let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){t=new TextDecoder("windows-1252").decode(buf)}
+  wb=XLSX.read(t.replace(/^\ufeff/,""),{type:"string",cellDates:false,raw:false})}
+ else wb=XLSX.read(buf,{type:"array",cellDates:false,raw:false});
  const ws=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false,blankrows:false});
  // Ligne d'en-tête : la première qui contient au moins deux libellés connus.
  let h=rows.findIndex(r=>r.filter(c=>colonneDevinee(c)).length>=2);if(h<0)h=0;
@@ -190,6 +194,39 @@ async function geocoder(q,pres){
     return{lon:x.geometry.coordinates[0],lat:x.geometry.coordinates[1],label:x.properties.label||"",score:x.properties.score??0,cp:x.properties.postcode||"",ville:x.properties.city||""}}
    catch(e){derniere=e.message;break}}}
  throw new Error("Recherche d'adresse impossible ("+(derniere||"réseau")+")")}
+/** Adresse la plus proche d'une position (pour une déchetterie trouvée sur la carte sans adresse). */
+async function adresseInverse(p){
+ const u=new URL("https://api-adresse.data.gouv.fr/reverse/");u.searchParams.set("lat",(+p.lat).toFixed(6));u.searchParams.set("lon",(+p.lon).toFixed(6));u.searchParams.set("limit","1");
+ const r=await fetch(u);if(!r.ok)return null;const x=((await r.json()).features||[])[0];if(!x)return null;
+ return{rue:x.properties.name||"",cp:x.properties.postcode||"",ville:x.properties.city||""}}
+/* ---------- saisie aidée des adresses (même service, sans clé) ---------- */
+// <input data-adr> propose des adresses en cours de frappe. data-adr="p" : le champ reçoit le n° et la rue,
+// #p-cp et #p-ville le code postal et la commune. data-lat / data-lon : id des champs qui reçoivent la position.
+async function suggererAdresses(q){
+ for(const base of GEOCODEURS){const u=new URL(base);u.searchParams.set("q",q.slice(0,200));u.searchParams.set("limit","5");u.searchParams.set("autocomplete","1");
+  if(base.includes("geopf"))u.searchParams.set("index","address");
+  if(typeof DEPOT!=="undefined"&&DEPOT&&aPos(DEPOT)){u.searchParams.set("lat",(+DEPOT.lat).toFixed(5));u.searchParams.set("lon",(+DEPOT.lon).toFixed(5))}
+  try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();
+   return(j.features||[]).map(x=>({label:x.properties.label||"",rue:x.properties.name||"",cp:x.properties.postcode||"",ville:x.properties.city||"",lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]}))}catch(e){}}
+ return[]}
+if(typeof document!=="undefined")(()=>{let box=null,cible=null,liste=[],minuteur=0,n=0,actif=-1;
+ const h=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+ const fermer=()=>{if(box)box.remove();box=null;liste=[];actif=-1};
+ const montrer=()=>{if(!box){box=document.createElement("ul");box.className="adr-sug";box.setAttribute("role","listbox");document.body.appendChild(box)}
+  const r=cible.getBoundingClientRect();Object.assign(box.style,{left:r.left+"px",top:r.bottom+2+"px",width:r.width+"px"});
+  box.innerHTML=liste.map((s,i)=>`<li role="option" data-i="${i}"${i===actif?' aria-selected="true"':""}>${h(s.label)}</li>`).join("")};
+ const choisir=s=>{const p=cible.dataset.adr,set=(id,v)=>{const e=id&&document.getElementById(id);if(e)e.value=v};
+  if(p){cible.value=s.rue;set(p+"-cp",s.cp);set(p+"-ville",s.ville)}else cible.value=s.label;
+  set(cible.dataset.lat,s.lat);set(cible.dataset.lon,s.lon);fermer()};
+ document.addEventListener("input",e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||!el.hasAttribute("data-adr"))return;cible=el;clearTimeout(minuteur);
+  const q=el.value.trim();if(q.length<4){fermer();return}
+  minuteur=setTimeout(async()=>{const k=++n,l=await suggererAdresses(q);if(k!==n||cible!==el||document.activeElement!==el)return;liste=l;actif=-1;l.length?montrer():fermer()},250)});
+ document.addEventListener("keydown",e=>{if(!box||e.target!==cible)return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();actif=(actif+(e.key==="ArrowDown"?1:liste.length-1))%liste.length;montrer()}
+  else if(e.key==="Enter"&&actif>=0){e.preventDefault();choisir(liste[actif])}else if(e.key==="Escape"){e.stopPropagation();fermer()}},true);
+ document.addEventListener("mousedown",e=>{const li=e.target.closest&&e.target.closest(".adr-sug li");if(li){e.preventDefault();choisir(liste[+li.dataset.i]);return}if(box&&e.target!==cible)fermer()});
+ addEventListener("scroll",()=>{if(box&&cible&&document.body.contains(cible))montrer();else fermer()},true);
+})();
 const requeteAdresse=p=>[p.adr,[p.cp,p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
 if(typeof module!=="undefined")module.exports={ficheDepuisTexte,colonneDevinee,lignesVersFiches,normTel,cleTel};

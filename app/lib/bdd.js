@@ -12,7 +12,7 @@ const CHAMPS={
  chauffeurs:["id","nom","tel","code"],equipiers:["id","nom","tel"],
  dechetteries:["id","nom","adr","cp","ville","tel","horaires","infos","lat","lon"]
 };
-function ligne(table,o){if(table==="tournees")return depuisTour(o);if(table==="camions")return{id:o.id,entreprise_id:EID(),nom:o.nom,descr:o.desc||"",immat:o.immat||""};
+function ligne(table,o){if(table==="tournees")return depuisTour(o);if(table==="camions"){const k={id:o.id,entreprise_id:EID(),nom:o.nom,descr:o.desc||"",immat:o.immat||""};if(o.veh!==undefined)k.vehicule=o.veh;return k}
  const r={entreprise_id:EID()};CHAMPS[table].forEach(k=>{if(o[k]!==undefined)r[k]=o[k]===""&&(k==="dech"||k==="lat"||k==="lon")?null:o[k]});return r}
 
 function messageErreur(e){const m=(e&&(e.message||e.error_description))||String(e);
@@ -25,14 +25,17 @@ async function chargerTout(){
  const q=t=>sb.from(t).select("*").eq("entreprise_id",EID());
  const [f,c,e,k,d,t]=await Promise.all([q("fiches").order("cree",{ascending:false}),q("chauffeurs").order("nom"),q("equipiers").order("nom"),q("camions").order("nom"),q("dechetteries").order("nom"),q("tournees")]);
  for(const r of [f,c,e,k,d,t])if(r.error)throw r.error;
- F=f.data.map(x=>({...x,dech:x.dech||"",cree:x.cree}));CH=c.data;EQ=e.data;CAM=k.data.map(x=>({id:x.id,nom:x.nom,desc:x.descr,immat:x.immat}));
+ F=f.data.map(x=>({...x,dech:x.dech||"",cree:x.cree}));CH=c.data;EQ=e.data;CAM=k.data.map(x=>({id:x.id,nom:x.nom,desc:x.descr,immat:x.immat,veh:x.vehicule||null}));
  DECH=d.data;TOURS=t.data.map(versTour);LEGS.clear();TOURS.forEach(x=>retenirTrace(x.trace));
 }
 async function sauver(table,o){const r=ligne(table,o);
  // Chauffeurs : la base n'autorise à modifier que nom, tel et code (pas d'upsert, qui réécrirait aussi id et entreprise).
  if(table==="chauffeurs"){const {id,entreprise_id,...ch}=r;const {data,error}=await sb.from(table).update(ch).eq("id",id).select("id");if(error)throw error;
   if(data&&data.length)return;const {error:e2}=await sb.from(table).insert(r);if(e2)throw e2;return}
- const {error}=await sb.from(table).upsert(r);if(error)throw error}
+ let {error}=await sb.from(table).upsert(r);
+ // Base pas encore à jour (colonne camions.vehicule absente) : enregistre le camion sans son gabarit.
+ if(error&&table==="camions"&&/vehicule/i.test(error.message||"")){delete r.vehicule;({error}=await sb.from(table).upsert(r));if(!error)toast("Gabarit non enregistré : la base doit être mise à jour.",5000)}
+ if(error)throw error}
 async function sauverPlusieurs(table,os){if(!os.length)return;for(let i=0;i<os.length;i+=500){const {error}=await sb.from(table).upsert(os.slice(i,i+500).map(o=>ligne(table,o)));if(error)throw error}}
 async function supprimer(table,ids){ids=[].concat(ids);if(!ids.length)return;const {error}=await sb.from(table).delete().in("id",ids);if(error)throw error}
 async function sauverEntreprise(ch){const {error}=await sb.from("entreprises").update(ch).eq("id",EID());if(error)throw error;Object.assign(COMPTE.entreprise,ch)}

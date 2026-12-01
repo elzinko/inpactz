@@ -7,7 +7,7 @@ function accueil(){
  <div class="imp">
   <div class="card"><h3>Créer mon entreprise</h3>
    <label class="f">Nom de l'entreprise<input type="text" id="o-nom" autocomplete="organization" placeholder="ex. Collecte Seine et Loing"></label>
-   <label class="f">Adresse du dépôt (départ et retour des camions)<input type="text" id="o-depot" autocomplete="street-address" placeholder="N°, rue, code postal, commune"></label>
+   <label class="f">Adresse du dépôt (départ et retour des camions)<input type="text" id="o-depot" autocomplete="off" data-adr="" placeholder="N°, rue, code postal, commune"></label>
    <p class="small muted">${CONFIG.essaiJours} jours d'essai gratuit, sans carte bancaire. Ensuite ${esc(CONFIG.prix)} par mois.</p>
    <button class="btn pri" data-act="oCreer" ${S.busy?"disabled":""}>Créer mon entreprise</button></div>
   <div class="card"><h3>J'ai un code d'accès</h3>
@@ -28,7 +28,7 @@ function bandeau(){const a=COMPTE.abonnement,e=Facturation.etat(a,COMPTE.acces);
   if(j<=5)return `<div class="bulk"><b>Essai gratuit : ${j} jour${j>1?"s":""} restant${j>1?"s":""}</b><button class="btn sm" data-act="sAbonner">S'abonner</button></div>`}
  return ""}
 
-function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.etat(a,COMPTE.acces),v={...{type:"utilitaire",hauteur:3.4,largeur:2.2,longueur:7,poids:3.5},...(e.vehicule||{})};
+function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.etat(a,COMPTE.acces);
  const fl=(id,l,val,t="text",x="")=>`<label class="f">${l}<input type="${t}" id="${id}" value="${esc(val)}" ${x}></label>`;
  return `<div class="head"><div><h2>Compte</h2><p class="lead small">${esc(e.nom)} · connecté avec ${esc(S.email||"")}</p></div><button class="btn ghost" data-act="logout">${I.out}Se déconnecter</button></div>
  <div class="tgrid"><div style="display:flex;flex-direction:column;gap:14px;min-width:0">
@@ -42,14 +42,11 @@ function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.e
   <p class="small">Appli chauffeur : <a href="${esc(lienChauffeur())}" target="_blank" rel="noopener">${esc(lienChauffeur())}</a></p>
   <div class="row"><button class="btn sm" data-act="copierLien">${I.copy}Copier le message pour un chauffeur</button></div></div>
  <div class="card"><h3>Dépôt</h3><p class="small muted">Les tournées partent du dépôt et y reviennent.</p>
-  ${fl("a-depot","Adresse",e.depot_adresse||"","text",'autocomplete="street-address"')}
+  ${fl("a-depot","Adresse",e.depot_adresse||"","text",'autocomplete="off" data-adr="" data-lat="a-lat" data-lon="a-lon"')}
   ${aPos(DEPOT)?`<div class="map" style="height:170px">${(()=>{const tmp={id:"__depot",nom:"Dépôt",prenom:"",lat:DEPOT.lat,lon:DEPOT.lon,adr:e.depot_adresse,ville:""};F.push(tmp);const h=mapSVG([tmp.id],{h:170,route:false,labels:false,focus:true});F.pop();return h})()}</div><span class="small muted mono">Position : ${(+DEPOT.lat).toFixed(5)}, ${(+DEPOT.lon).toFixed(5)}</span>`:`<span class="small" style="color:var(--warn)">Position inconnue : indiquez l'adresse et enregistrez.</span>`}
   <details class="small"><summary>Corriger la position à la main</summary><div class="grid2" style="margin-top:8px">${fl("a-lat","Latitude",DEPOT.lat??"","text",'inputmode="decimal"')}${fl("a-lon","Longitude",DEPOT.lon??"","text",'inputmode="decimal"')}</div></details>
  </div>
  </div><div style="display:flex;flex-direction:column;gap:14px;min-width:0">
- <div class="card"><h3>Gabarit des camions pour les itinéraires</h3><p class="small muted">Sert à éviter les ponts bas et les rues interdites. Utilitaire : jusqu'à 3,5 t.</p>
-  <label class="f">Type<select id="v-type"><option value="utilitaire" ${v.type!=="poids_lourd"?"selected":""}>Utilitaire (≤ 3,5 t)</option><option value="poids_lourd" ${v.type==="poids_lourd"?"selected":""}>Poids lourd</option></select></label>
-  <div class="grid2">${fl("v-hauteur","Hauteur (m)",v.hauteur,"text",'inputmode="decimal"')}${fl("v-largeur","Largeur (m)",v.largeur,"text",'inputmode="decimal"')}${fl("v-longueur","Longueur (m)",v.longueur,"text",'inputmode="decimal"')}${fl("v-poids","Poids total (t)",v.poids,"text",'inputmode="decimal"')}</div></div>
  <div class="card"><h3>Administrateurs</h3><p class="small">${COMPTE.membres} compte${COMPTE.membres>1?"s":""} administrateur${COMPTE.membres>1?"s":""}.</p>
   ${S.invite?`<p class="note">Code d'invitation, valable 7 jours et une seule fois : <b class="mono">${esc(S.invite)}</b>. La personne crée son compte puis choisit « J'ai un code d'accès ».</p>`:""}
   <button class="btn sm" style="align-self:flex-start" data-act="inviter">${I.plus}Inviter un administrateur</button></div>
@@ -120,11 +117,10 @@ async function actionCompte(a,el){
    try{await navigator.clipboard.writeText(t);toast("Message copié")}catch(e){prompt("Message à envoyer au chauffeur :",t)}return true}
   case "inviter":{const {data,error}=await sb.rpc("inviter_admin",{p_entreprise:EID()});if(error)toast(messageErreur(error));else{S.invite=data;render()}return true}
   case "saveCompte":{const nom=$("#a-nom").value.trim(),adr=$("#a-depot").value.trim(),e=COMPTE.entreprise;if(!nom){toast("Indiquez un nom.");return true}
-   const v={nom:"Camion",type:$("#v-type").value,hauteur:num("v-hauteur")||3.4,largeur:num("v-largeur")||2.2,longueur:num("v-longueur")||7,poids:num("v-poids")||3.5};
    let lat=num("a-lat"),lon=num("a-lon");const latChange=lat!==DEPOT.lat||lon!==DEPOT.lon;
    S.busy=true;render();try{
     if(adr!==(e.depot_adresse||"")&&!latChange){const p=adr?await geocoder(adr).catch(()=>null):null;lat=p?p.lat:null;lon=p?p.lon:null;if(adr&&!p)toast("Adresse du dépôt introuvable : corrigez-la ou indiquez la position.",4500)}
-    await sauverEntreprise({nom,depot_adresse:adr,depot_lat:lat,depot_lon:lon,vehicule:v});DEPOT={lat,lon,adr:adr||"Dépôt"};toast("Compte enregistré")}
+    await sauverEntreprise({nom,depot_adresse:adr,depot_lat:lat,depot_lon:lon});DEPOT={lat,lon,adr:adr||"Dépôt"};toast("Compte enregistré")}
    catch(err){toast(messageErreur(err),4500)}finally{S.busy=false;render()}return true}
  }
  return false}
