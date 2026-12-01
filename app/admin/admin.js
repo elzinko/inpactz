@@ -160,7 +160,8 @@ function tedit(){
   ${sel.length?`<div class="card"><div class="stats"><div class="stat"><b>${sel.length}</b><span>Clients</span></div><div class="stat"><b>${nb(km(full))}</b><span>km</span></div><div class="stat"><b>${fdur(duree(full))}</b><span>Durée estimée</span></div>${old&&partie(old)?`<div class="stat"><b>${Object.keys(old.st).length}/${old.ids.length}</b><span>Traités</span></div>`:""}</div>
    <div class="map" style="height:300px">${mapSVG(full,{h:300,st:old?old.st:null})}</div>
    ${d.calc?`<span class="vis">${I.clock}${esc(d.calc)}</span>`:""}${d.alerte?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(d.alerte)}</span>`:""}${aPos(DEPOT)?"":`<p class="note">Réglez l'adresse du dépôt dans <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-nav="compte">Compte</button> pour calculer l'ordre de passage.</p>`}
-   <ol class="steps">${full.map((id,j)=>{const g=G(id),s=old&&old.st[id];return `<li><span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span></span><span>${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}</span></li>`}).join("")}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
+   <div class="between"><span class="small muted">${d.manuel?"Ordre choisi à la main.":"Ordre calculé automatiquement. Les flèches permettent de le changer."}</span>${d.manuel?`<button class="btn sm" data-act="autoOrd">Recalculer le meilleur ordre</button>`:""}</div>
+   <ol class="steps">${full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li><span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join("")}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
  </div></div>
  <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button><button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>`:""}<span class="grow"></span>
   <button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
@@ -249,13 +250,18 @@ async function calculerTournee(ids,dechId){
  const m=await optimiseur(),fin=dechId&&D(dechId)&&aPos(D(dechId))?D(dechId):null;
  const arrets=ids.map(G).filter(Boolean).map(f=>({id:f.id,lat:f.lat,lon:f.lon}));
  const r=await m.ordonner({depot:DEPOT,arrets,fin:fin&&{id:fin.id,lat:fin.lat,lon:fin.lon},vehicule:vehicule(),serveur:CONFIG.routage});
- const pts=r.ordre.map(G).filter(aPos);const seqPts=[DEPOT,...pts,...(fin?[fin]:[]),DEPOT];
- const trace=await m.tracer({seq:seqPts,vehicule:vehicule(),serveur:CONFIG.routage});
- retenirTrace(trace);return{ordre:r.ordre,trace,alerte:r.alerte}}
+ return{ordre:r.ordre,trace:await tracerOrdre(r.ordre,dechId),alerte:r.alerte}}
+/** Tracé routier d'un ordre donné (ordre choisi à la main), sans le réordonner. */
+async function tracerOrdre(ids,dechId){if(!aPos(DEPOT))return[];
+ const m=await optimiseur(),fin=dechId&&D(dechId)&&aPos(D(dechId))?D(dechId):null;
+ const pts=ids.map(G).filter(aPos);const trace=await m.tracer({seq:[DEPOT,...pts,...(fin?[fin]:[]),DEPOT],vehicule:vehicule(),serveur:CONFIG.routage});
+ retenirTrace(trace);return trace}
 let calcN=0,calcT=null;
 function recalculer(){const d=S.td;if(!d)return;clearTimeout(calcT);const sel=[...d.sel];if(!sel.length){d.ord=[];d.calc="";return}
  d.calc="Calcul de l'itinéraire routier…";calcT=setTimeout(async()=>{const n=++calcN;
-  try{const r=await calculerTournee(sel,d.dech);if(n!==calcN||S.td!==d)return;d.ord=r.ordre;d.trace=r.trace;d.alerte=r.alerte;d.calc="";d.cle=sel.slice().sort().join()+"|"+d.dech}
+  try{if(d.manuel){const o=ordreCourant(d,sel),trace=await tracerOrdre(o,d.dech);if(n!==calcN||S.td!==d)return;d.ord=o;d.trace=trace;d.alerte=""}
+   else{const r=await calculerTournee(sel,d.dech);if(n!==calcN||S.td!==d)return;d.ord=r.ordre;d.trace=r.trace;d.alerte=r.alerte}
+   d.calc="";d.cle=sel.slice().sort().join()+"|"+d.dech+(d.manuel?"|"+d.ord.join():"")}
   catch(e){if(n!==calcN)return;d.calc="";d.alerte="Calcul impossible : "+e.message}
   if(S.view==="tedit"&&S.td===d){const y=scrollY;render();scrollTo({top:y})}},450)}
 
@@ -329,9 +335,9 @@ document.addEventListener("click",async e=>{
     toast(aPos(o)?"Fiche enregistrée":"Fiche enregistrée, adresse introuvable : vérifiez-la",3500);suivanteLue()});break}
   case "newTour":go(()=>openTourEditor(null));break;
   case "saveTour":{readTd();const d=S.td;if(el.dataset.s==="1"&&!(d.date&&d.cam&&d.ch)){toast("Il faut un jour, un camion et un chauffeur pour envoyer.");return}
-   const sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);const cle=sel.slice().sort().join()+"|"+d.dech;
-   await enr(async()=>{let ids=ordreCourant(d,sel),trace=d.trace||[];
-    if(d.cle!==cle||!trace.length){const r=await calculerTournee(sel,d.dech);ids=r.ordre;trace=r.trace}
+   const sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);let ids=ordreCourant(d,sel);const cle=sel.slice().sort().join()+"|"+d.dech+(d.manuel?"|"+ids.join():"");
+   await enr(async()=>{let trace=d.trace||[];
+    if(d.cle!==cle||!trace.length){if(d.manuel)trace=await tracerOrdre(ids,d.dech);else{const r=await calculerTournee(sel,d.dech);ids=r.ordre;trace=r.trace}}
     let t=d.id&&T(d.id);const neu=!t;if(neu)t={id:uid(),st:{},i:0};
     const n={...t,nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:el.dataset.s==="1"||!!t.envoyee};
     if(n.envoyee)n.prog="";if(!n.date){n.envoyee=false;n.prog=""}
@@ -371,6 +377,9 @@ document.addEventListener("click",async e=>{
   case "genCode":$("#c-code").value=String(1000+Math.floor(Math.random()*9000));break;
   case "saveCh":{const c=S.form;c.nom=$("#c-nom").value.trim();c.tel=$("#c-tel").value.trim();c.code=$("#c-code").value.trim();if(!c.nom){toast("Indiquez un nom.");return}if(!/^\d{4}$/.test(c.code)){toast("Le code doit faire 4 chiffres.");return}
    await enr(async()=>{await sauver("chauffeurs",c);const ex=CH.find(x=>x.id===c.id);if(ex)Object.assign(ex,c);else CH.push({...c});S.panel=null},"Chauffeur enregistré");break}
+  case "mvStop":{const d=S.td,o=ordreCourant(d,[...d.sel]),i=+el.dataset.i,j=i+(+el.dataset.n);if(j<0||j>=o.length)return;
+   [o[i],o[j]]=[o[j],o[i]];d.ord=o;d.manuel=true;recalculer();const y=scrollY;render();scrollTo({top:y});break}
+  case "autoOrd":S.td.manuel=false;recalculer();render();break;
   case "useProp":readTd();S.td.dech=proposeDech([...S.td.sel]);S.td.dechAuto=true;recalculer();render();break;
   case "newDech":S.form={id:uid(),nom:"",adr:"",cp:"",ville:"",tel:"",horaires:"",infos:"",lat:null,lon:null};S.panel="dech";S.confirm=false;render();break;
   case "saveDech":{const d=S.form;["nom","adr","cp","ville","tel","horaires","infos"].forEach(k=>d[k]=$("#d-"+k).value.trim());if(!d.nom||!d.adr){toast("Il faut un nom et une adresse.");return}

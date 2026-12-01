@@ -89,6 +89,14 @@ const erreurs = [];
   await page.waitForTimeout(500); await shot("05-tournee-editeur");
   const info = await page.evaluate(() => ({ ord: S.td.ord, routier: (S.td.trace || []).filter((l) => l.route).length, legs: (S.td.trace || []).length, alerte: S.td.alerte || "" }));
   console.log("Tournée :", JSON.stringify(info));
+  // Ordre à la main : descendre le 1er arrêt, vérifier, puis le remonter (l'ordre manuel est gardé à l'enregistrement).
+  await clic('.steps [data-act="mvStop"][data-i="0"][data-n="1"]');
+  await page.waitForFunction(() => S.td.manuel && !S.td.calc, null, { timeout: 60000 });
+  const inv = await page.evaluate(() => S.td.ord.slice(0, 2));
+  if (inv[0] !== info.ord[1] || inv[1] !== info.ord[0]) throw new Error("ordre manuel non appliqué " + JSON.stringify(inv));
+  await page.waitForSelector("text=Ordre choisi à la main"); await shot("05b-ordre-manuel");
+  await clic('.steps [data-act="mvStop"][data-i="1"][data-n="-1"]');
+  await page.waitForFunction((o) => !S.td.calc && S.td.ord.join() === o, info.ord.join(), { timeout: 60000 });
   await clic('[data-act="saveTour"][data-s="1"]');
   await page.waitForSelector("text=Tournée envoyée", { timeout: 60000 });
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});

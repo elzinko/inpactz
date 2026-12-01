@@ -123,3 +123,4 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 @media (max-width:560px){.pf .btn.ghost .lbl{display:none}.pf .sp{display:none}.pf{justify-content:space-between}}
 .mapping td,.mapping th{white-space:nowrap}
 .tabs.nav button[data-nav=compte]{display:none}
+.mv{display:flex;gap:2px}.mv .btn{min-height:36px;padding:4px 10px}
