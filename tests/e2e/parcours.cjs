@@ -144,6 +144,11 @@ const erreurs = [];
   await page.reload(); await page.waitForSelector(".pday");
   await clic('.side [data-nav="tournees"]'); await page.waitForSelector("text=En cours");
   await shot("08-tournees-en-cours");
+  // Fin de tournée côté chauffeur : bilan et retour au dépôt.
+  await tel.click('[data-act="mode"][data-m="un"]');
+  for (let k = 0; k < 6 && !(await tel.$(".bilan")); k++) { await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(250); }
+  if (!(await tel.$(".bilan a[href*='waze.com']"))) erreurs.push("bilan de fin de tournée absent");
+  await tel.screenshot({ path: `${SORTIE}/15-chauffeur-bilan.png` });
   // Vitrine et connexion
   const v = await ctx.newPage(); v.on("pageerror", (e) => erreurs.push("vitrine " + e.message));
   await v.goto("http://localhost:8765/"); await v.screenshot({ path: `${SORTIE}/20-vitrine.png`, fullPage: true });

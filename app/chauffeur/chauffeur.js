@@ -62,7 +62,7 @@ function tourView(){
  <div class="map stick" style="height:260px">${mapSVG(seq(t),{h:260,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <ul class="steps">${seq(t).map((id,j)=>{const g=G(id),s=t.st[id];return `<li class="${j===i?"here":""}"><span class="k ${s==="ok"?"ok":s==="ko"?"bad":j===i?"cur":""}">${j+1}</span><button class="go" data-act="goto" data-i="${j}"><b>${esc(fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}</span></button><span class="qa"><button class="y" aria-label="Fait" aria-pressed="${s==="ok"}" data-act="mark" data-id="${id}" data-v="ok">${I.check}</button><button class="n" aria-label="Pas fait" aria-pressed="${s==="ko"}" data-act="mark" data-id="${id}" data-v="ko">${I.x}</button></span></li>`}).join("")}</ul>
  <p class="note">Touchez un client pour le repérer sur la carte. « Un par un » ouvre sa fiche. ✓ et ✗ se corrigent à tout moment.</p>`;
- return `${head}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
+ return `${head}${done>=seq(t).length?bilan(t):""}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
  <div class="map" style="height:200px">${mapSVG(seq(t),{h:200,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <div class="stepcard ${st==="ok"?"ok":st==="ko"?"bad":""}">
@@ -71,6 +71,12 @@ function tourView(){
   ${f.infos?`<div class="infos"><b>${f.isDech?"Horaires et consignes":"Infos"}</b>${esc(f.infos)}</div>`:""}
   <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="${esc(lienGPS(f))}" target="_blank" rel="noopener">${I.nav}<span>Itinéraire<small>${GPS[gps()][0]}</small></span></a></div>
  </div>`}
+/* Bilan affiché quand toutes les étapes sont traitées : ce qui reste, et le chemin du retour. */
+function bilan(t){const ko=seq(t).filter(id=>t.st[id]==="ko").map(G).filter(Boolean),ok=seq(t).length-ko.length;
+ return `<div class="bilan"><p class="who">Tournée terminée</p>
+ <p class="lead" style="color:var(--ink)"><b>${ok}</b> étape${ok>1?"s":""} faite${ok>1?"s":""}${ko.length?` · <b>${ko.length}</b> pas faite${ko.length>1?"s":""}`:""}</p>
+ ${ko.length?`<p class="small">À signaler au bureau : ${ko.map(g=>esc(g.isDech?g.nom:fullName(g))).join(", ")}</p>`:""}
+ <div class="two">${aPos(DEPOT)?`<a class="btn pri" href="${esc(lienGPS({...DEPOT,cp:"",ville:""}))}" target="_blank" rel="noopener">${I.nav}Retour au dépôt</a>`:`<span></span>`}<button class="btn" data-act="home">Mes tournées</button></div></div>`}
 function dock(){const t=CT(),id=seq(t)[t.i],s=t.st[id];
  return `<div class="dock"><div class="dock-in">
  <button class="btn" data-act="prev" aria-label="Étape précédente" ${t.i===0?"disabled":""}>${I.prev}</button>
