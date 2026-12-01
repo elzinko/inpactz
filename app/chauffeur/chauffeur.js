@@ -29,12 +29,20 @@ function card(t){const [l,c]=statut(t),d=Object.keys(t.st).length,o=(t.eq||[]).m
  <span class="tl">${I.truck}<span>Camion <b>${esc(CAMn(t.cam))}</b></span></span>
  <span class="tl">${I.users}<span>${o.length?`Avec <b>${o.map(esc).join("</b> et <b>")}</b>`:"Seul à bord"}</span></span>
  ${d?`${progBar(t)}<span class="mono small muted">${d} / ${seq(t).length} étapes faites</span>`:""}</button>`}
+/* GPS choisi par le chauffeur (gardé sur le téléphone) : Google Maps, Waze ou Plans d'Apple. */
+const GPS={google:["Google Maps",(p,q)=>`https://www.google.com/maps/dir/?api=1&destination=${p||q}&travelmode=driving`],
+ waze:["Waze",(p,q)=>p?`https://waze.com/ul?ll=${p}&navigate=yes`:`https://waze.com/ul?q=${q}&navigate=yes`],
+ apple:["Plans",(p,q)=>`https://maps.apple.com/?daddr=${p||q}&dirflg=d`]};
+const gps=()=>GPS[LS.get("ch-gps")]?LS.get("ch-gps"):"google";
+const lienGPS=f=>GPS[gps()][1](aPos(f)?f.lat+","+f.lon:"",encodeURIComponent([f.adr,f.cp,f.ville].join(" ")));
+const choixGPS=()=>`<div class="gpsc"><span class="small muted">Mon GPS</span><div class="seg" role="group" aria-label="GPS">${Object.entries(GPS).map(([k,[l]])=>`<button data-act="gps" data-g="${k}" aria-pressed="${gps()===k}">${l}</button>`).join("")}</div></div>`;
 function home(){
  const mine=TOURS.filter(t=>t.ch===S.me&&t.envoyee).sort((a,b)=>a.date.localeCompare(b.date));
  const todo=mine.filter(t=>statut(t)[0]!=="Terminée"),done=mine.filter(t=>statut(t)[0]==="Terminée");
  return `<h2>Mes tournées</h2>
  ${todo.length?`<ul class="flist">${todo.map(t=>`<li>${card(t)}</li>`).join("")}</ul>`:`<div class="empty">Aucune tournée à faire.</div>`}
- ${done.length?`<button class="btn full" data-act="past">${I.clock}Tournées passées (${done.length})</button>`:""}`}
+ ${done.length?`<button class="btn full" data-act="past">${I.clock}Tournées passées (${done.length})</button>`:""}
+ ${choixGPS()}`}
 function pastView(){const done=TOURS.filter(t=>t.ch===S.me&&t.envoyee&&statut(t)[0]==="Terminée").sort((a,b)=>b.date.localeCompare(a.date));
  return `<button class="btn ghost sm" style="padding-left:2px;align-self:flex-start" data-act="home">← Mes tournées</button><h2>Tournées passées</h2>
  <ul class="flist">${done.map(t=>`<li>${card(t)}</li>`).join("")}</ul>`}
@@ -57,7 +65,7 @@ function tourView(){
   ${f.isDech?`<span class="chip info" style="align-self:flex-start">${I.bin} Fin de tournée : déchetterie</span>`:""}<div class="between"><p class="who">${esc(f.nom)} ${esc(f.prenom)}</p>${st?`<span class="chip ${st==="ok"?"ok":"bad"}">${st==="ok"?"Fait":"Pas fait"}</span>`:""}</div>
   <p class="lead" style="color:var(--ink)">${esc(f.adr)}<br>${esc(f.cp)} ${esc(f.ville)}</p>
   ${f.infos?`<div class="infos"><b>${f.isDech?"Horaires et consignes":"Infos"}</b>${esc(f.infos)}</div>`:""}
-  <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${aPos(f)?f.lat+","+f.lon:encodeURIComponent([f.adr,f.cp,f.ville].join(" "))}&travelmode=driving" target="_blank" rel="noopener">${I.nav}Itinéraire</a></div>
+  <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="${esc(lienGPS(f))}" target="_blank" rel="noopener">${I.nav}<span>Itinéraire<small>${GPS[gps()][0]}</small></span></a></div>
  </div>`}
 function dock(){const t=CT(),id=seq(t)[t.i],s=t.st[id];
  return `<div class="dock"><div class="dock-in">
@@ -116,6 +124,7 @@ document.addEventListener("click",async e=>{
   case "home":go(()=>{S.tour=null;S.past=false});charger();break;
   case "past":go(()=>S.past=true);break;
   case "mode":go(()=>S.mode=el.dataset.m);break;
+  case "gps":LS.set("ch-gps",el.dataset.g);render();toast("Itinéraires ouverts avec "+GPS[el.dataset.g][0]);break;
   case "prev":if(t.i>0){t.i--;noterEtape(t)}render();break;
   case "next":if(t.i<seq(t).length-1){t.i++;noterEtape(t)}render();break;
   case "goto":t.i=+el.dataset.i;noterEtape(t);render();if(S.mode==="un")scrollTo({top:0,behavior:"smooth"});break;

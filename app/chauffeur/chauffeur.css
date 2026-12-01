@@ -40,4 +40,6 @@ main .map.stick{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-
 .kv b{display:block;font:700 1.35rem/1.1 var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
 .tl{display:flex;align-items:center;gap:8px;font-size:.95rem}.tl svg{width:18px;height:18px;color:var(--sp);flex:none}.tl b{font-weight:700}
 .crew>svg:not(:first-child){margin-left:8px}
+.two .btn span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}.two .btn small{font:500 .74rem var(--f-mono);color:var(--muted);white-space:nowrap}
 .btn.call span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}.btn.call small{font:500 .74rem var(--f-mono);color:var(--muted);white-space:nowrap}
+.gpsc{display:flex;flex-direction:column;gap:6px;margin-top:8px}
