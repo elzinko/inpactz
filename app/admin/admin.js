@@ -15,7 +15,7 @@ function render(){
  $("#entNom").textContent=$("#entNom2").textContent=COMPTE.entreprise.nom;
  $("#main").innerHTML=bandeau()+({planning,fiches,tournees,tedit,chauffeurs,dech:dechView,import:importer,compte})[S.view]();
  $("#layer").innerHTML=S.panel?panel():"";
- document.body.dataset.panel=S.panel?"1":"";
+ const clair=S.panel==="dech"&&S.view==="dech";document.body.dataset.panel=S.panel?(clair?"clair":"1"):"";
  monterCartes();monterCarteOsm();
 }
 const sortTh=(k,l,cls="")=>`<th class="${cls}" ${S.sort.k===k?`aria-sort="${S.sort.d>0?"ascending":"descending"}"`:""}><button data-sort="${k}">${l}${S.sort.k===k?(S.sort.d>0?I.up:I.down):I.sort}</button></th>`;
@@ -214,7 +214,9 @@ function chPanel(){const c=S.form,isNew=!CH.find(x=>x.id===c.id);
 
 /* ---------- déchetteries ---------- */
 function dechPanel(){const d=S.form,isNew=!D(d.id);const fl=(k,l,ph="")=>`<label class="f">${l}<input type="text" id="d-${k}" value="${esc(d[k])}" placeholder="${ph}" autocomplete="off"></label>`;
- return `<div class="scrim" data-act="closePanel"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Déchetterie">
+ // Depuis l'onglet Déchetteries : pas de voile, la carte et la liste restent visibles et cliquables à côté de la fiche.
+ const clair=S.view==="dech";
+ return `${clair?"":`<div class="scrim" data-act="closePanel"></div>`}<aside class="panel${clair?" clair":""}" role="dialog" aria-modal="${clair?"false":"true"}" aria-label="Déchetterie">
  <div class="ph"><h2 class="grow">${isNew?"Nouvelle déchetterie":esc(d.nom)}</h2><button class="btn ghost" data-act="closePanel" aria-label="Fermer">${I.x}</button></div>
  <div class="pb"><div class="card"><label class="f">Rechercher le lieu<input type="search" id="d-cherche" data-lieu="d" placeholder="Nom ou adresse, ex. déchetterie Montereau" autocomplete="off"></label>
   <span class="small muted">Choisissez une proposition : le nom, l'adresse et la position se remplissent seuls.</span><input type="hidden" id="d-lat"><input type="hidden" id="d-lon"></div>

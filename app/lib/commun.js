@@ -158,7 +158,7 @@ function monterCartes(){
   Z.cur=o.cur;Z.whole2=Z.whole;
   map.on("moveend",()=>{Z.view={c:map.getCenter(),z:map.getZoom()}});
  });
- document.body.style.overflow=MFS||document.body.dataset.panel?"hidden":"";
+ document.body.style.overflow=MFS||document.body.dataset.panel==="1"?"hidden":"";
 }
 function redessinerCarte(key){const el=document.querySelector(`.lmap[data-mk="${CSS.escape(key)}"]`);if(!el)return;const host=el.parentElement;
  const m=MS[key];host.innerHTML=mapSVG(m.ids,m.o);monterCartes();}

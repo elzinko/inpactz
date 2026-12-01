@@ -152,6 +152,9 @@ const erreurs = [];
   await shot("07g-dechetteries-liste");
   await page.click(".dcarte .pin.dech"); await page.waitForSelector(".panel #d-nom");
   if (!(await page.inputValue("#d-nom"))) erreurs.push("clic sur la carte : fiche non ouverte");
+  if (await page.$(".scrim")) erreurs.push("fiche déchetterie : voile gris sur la page");
+  const autre = await page.evaluate(() => DECH.find((d) => d.id !== S.form.id).id);
+  await page.click(`.dl[data-dech="${autre}"]`); await page.waitForFunction((id) => S.form && S.form.id === id && document.querySelector(".dl.on")?.dataset.dech === id, autre);
   await shot("07h-dechetterie-fiche"); await clic('.panel [data-act="closePanel"]'); await page.waitForSelector(".panel", { state: "detached" });
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise");
   // RGPD : export Excel et JSON.

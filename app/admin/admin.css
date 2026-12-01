@@ -136,11 +136,14 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 .hc{display:flex;align-items:center;gap:4px;min-width:0}.hc input{min-width:0;flex:1;padding:6px}
 .osm-l label{cursor:pointer}.osm-l.trouve{background:var(--surface2)}
 .pin.osm.trouve{border-color:var(--signal);color:var(--signal)}
-.dsplit{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:12px;align-items:stretch}
-.dliste{display:flex;flex-direction:column;gap:4px;max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:4px}
-.dl{display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:0;border-radius:8px;padding:8px;font:inherit;color:inherit;cursor:pointer}
+.dsplit{display:flex;flex-direction:column;gap:12px}
+.dliste{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:4px}
+.dl{display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:8px;font:inherit;color:inherit;cursor:pointer}
 .dl:hover,.dl:focus-visible{background:var(--surface2)}
+.dl.on{background:var(--surface2);border-color:var(--accent)}
 .dl .pin{flex:none;width:24px;height:24px}
 .dcarte{height:420px;min-height:300px}
-@media (max-width:760px){.dsplit{grid-template-columns:1fr}.dliste{max-height:none}.dcarte{height:320px;order:-1}}
+@media (max-width:760px){.dcarte{height:320px}}
+.panel.clair{width:min(540px,100%);box-shadow:-8px 0 24px #0002}
+@media (min-width:1200px){body[data-panel="clair"] #main{padding-right:556px}}
 #dChercheF{flex-wrap:nowrap}#dChercheF input{flex:1;min-width:0;width:auto}
