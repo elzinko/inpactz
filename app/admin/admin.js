@@ -26,7 +26,9 @@ function ficheRows(){
  let r=F.filter(f=>(!q||[f.nom,f.prenom,f.tel,f.email,f.adr,f.ville,f.cp,f.infos,f.notes].join(" ").toLowerCase().includes(q))
   &&(!S.ville||f.ville===S.ville)
   &&(!S.tf||(S.tf==="sans"?!toursOf(f.id).some(upcoming):toursOf(f.id).some(upcoming))));
- const k=S.sort.k;r.sort((a,b)=>String(a[k]).localeCompare(String(b[k]),"fr")*S.sort.d);return r}
+ const k=S.sort.k,val=f=>k==="passe"?dernierPassage(f.id):f[k];r.sort((a,b)=>String(val(a)).localeCompare(String(val(b)),"fr")*S.sort.d);return r}
+/* Date du dernier passage fait chez un client (« » s'il n'a jamais été desservi). */
+const dernierPassage=id=>TOURS.reduce((m,t)=>t.date&&t.st[id]==="ok"&&t.date>m?t.date:m,"");
 function fiches(){
  const rows=ficheRows(),villes=[...new Set(F.map(f=>f.ville))].sort();
  const allSel=rows.length&&rows.every(f=>S.sel.has(f.id)),nf=[S.ville,S.tf].filter(Boolean).length;
@@ -39,10 +41,10 @@ function fiches(){
   <div class="between"><button class="btn ghost sm" data-act="fclear" ${nf?"":"disabled"}>Tout effacer</button><button class="btn pri sm" data-act="tfilt">Voir ${rows.length} fiche${rows.length>1?"s":""}</button></div></div>`:""}</div>
  </div>
  ${S.sel.size?`<div class="bulk"><b>${S.sel.size} sélectionnée${S.sel.size>1?"s":""}</b><select id="bulkTour"><option value="">Ajouter à une tournée…</option>${TOURS.filter(upcoming).map(t=>`<option value="${t.id}">${esc(tName(t))} · ${fdate(t.date)}</option>`).join("")}<option value="new">Nouvelle tournée avec ces fiches</option></select><button class="btn sm danger" data-act="bulkDel">${I.trash}Supprimer</button><button class="btn sm ghost" data-act="clearSel">Annuler</button></div>`:""}
- ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th><input type="checkbox" data-act="selAll" ${allSel?"checked":""} aria-label="Tout sélectionner"></th>${sortTh("nom","Nom")}${sortTh("prenom","Prénom")}${sortTh("tel","Téléphone")}${sortTh("email","E-mail","hm")}${sortTh("adr","Adresse")}${sortTh("ville","Commune")}<th>Tournées</th>${sortTh("cree","Créée","hm")}</tr></thead>
+ ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th><input type="checkbox" data-act="selAll" ${allSel?"checked":""} aria-label="Tout sélectionner"></th>${sortTh("nom","Nom")}${sortTh("prenom","Prénom")}${sortTh("tel","Téléphone")}${sortTh("email","E-mail","hm")}${sortTh("adr","Adresse")}${sortTh("ville","Commune")}<th>Tournées</th>${sortTh("passe","Dernier passage")}${sortTh("cree","Créée","hm hl")}</tr></thead>
  <tbody>${rows.map(f=>{const ts=toursOf(f.id).filter(upcoming);return `<tr data-row="${f.id}" class="${S.sel.has(f.id)?"sel":""}"><td class="ck"><input type="checkbox" data-ck="${f.id}" ${S.sel.has(f.id)?"checked":""} aria-label="Sélectionner"></td>
   <td class="lead1 nw"><b>${esc(f.nom.toUpperCase())}</b><span class="mo"> ${esc(f.prenom)}</span></td><td class="hm">${esc(f.prenom)}</td><td class="mono nw">${esc(f.tel)}</td><td class="hm">${esc(f.email)||'<span class="muted">—</span>'}</td><td>${esc(f.adr)}</td><td>${esc(f.cp)} ${esc(f.ville)}</td>
-  <td><span class="chips">${ts.length?ts.map(t=>`<span class="chip">${esc(tName(t))}</span>`).join(""):'<span class="chip">Aucune</span>'}</span></td><td class="hm mono small nw">${new Date(f.cree).toLocaleDateString("fr-FR")}</td></tr>`}).join("")}</tbody></table></div>
+  <td><span class="chips">${ts.length?ts.map(t=>`<span class="chip">${esc(tName(t))}</span>`).join(""):'<span class="chip">Aucune</span>'}</span></td><td class="mono small nw"><span class="mo">Dernier passage : </span>${(p=>p?fdate(p):'<span class="muted">Jamais</span>')(dernierPassage(f.id))}</td><td class="hm hl mono small nw">${new Date(f.cree).toLocaleDateString("fr-FR")}</td></tr>`}).join("")}</tbody></table></div>
  <span class="foot-count">${rows.length} fiche${rows.length>1?"s":""} affichée${rows.length>1?"s":""}${rows.length<F.length?` sur ${F.length}`:""}</span>`:`<div class="empty">Aucune fiche ne correspond à la recherche.</div>`}`}
 
 /* ---------- panneau fiche ---------- */

@@ -147,3 +147,4 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
  #impression .sig{margin-top:14px}
 }
 @media print{#impression .feuille+.feuille{break-before:page}}
+@media (min-width:721px) and (max-width:1439px){.dt .hl{display:none}}

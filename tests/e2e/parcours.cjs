@@ -168,6 +168,10 @@ const erreurs = [];
   await page.waitForFunction(() => S.td && !S.td.id && S.td.sel.size === 1 && !S.td.calc && (S.td.ord || []).length === 1, null, { timeout: 30000 })
     .catch(() => erreurs.push("tournée des pas faits non préparée"));
   await shot("08c-tournee-pas-faits");
+  await clic('.side [data-nav="fiches"]'); await clic('[data-sort="passe"]'); await clic('[data-sort="passe"]');
+  const premier = await page.$eval("tbody tr td:nth-child(9)", (e) => e.textContent.replace("Dernier passage : ", ""));
+  if (/Jamais/.test(premier)) erreurs.push("dernier passage non trié : " + premier);
+  await shot("08d-fiches-dernier-passage");
   // Fin de tournée côté chauffeur : bilan et retour au dépôt.
   await tel.click('[data-act="mode"][data-m="un"]');
   for (let k = 0; k < 6 && !(await tel.$(".bilan")); k++) { await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(250); }
