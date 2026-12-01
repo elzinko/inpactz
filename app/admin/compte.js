@@ -17,8 +17,10 @@ function accueil(){
  </div>
  <div class="row"><button class="btn ghost" data-act="logout">${I.out}Se déconnecter</button></div>`}
 
-const limiteChauffeurs=()=>COMPTE.limite_chauffeurs||CONFIG.chauffeursMax;
-const limiteCamions=()=>COMPTE.limite_camions||CONFIG.camionsMax;
+// Limites fixées par la base (table reglages, ou exception par entreprise) : l'appli ne fait que les afficher.
+const limiteChauffeurs=()=>COMPTE.limite_chauffeurs??Infinity;
+const limiteCamions=()=>COMPTE.limite_camions??Infinity;
+const surLimite=(n,l)=>Number.isFinite(l)?`${n} sur ${l}`:String(n);
 
 function bandeau(){const a=COMPTE.abonnement,e=Facturation.etat(a,COMPTE.acces);
  if(!COMPTE.acces)return `<div class="card warnc"><h3>${I.warn}${esc(e.titre)}</h3><p class="small">${esc(e.detail)}</p><div class="row"><button class="btn pri sm" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button><button class="btn ghost sm" data-nav="compte">Voir le compte</button></div></div>`;

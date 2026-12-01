@@ -48,6 +48,22 @@ select essai(format('insert into camions (entreprise_id, nom) values (%L, ''Six'
 \if :ok_cam6 \else \echo 'ÉCHEC : sixième camion accepté' \quit \endif
 select (mon_compte()->>'limite_camions')::int = 5 and (select count(*) from camions where entreprise_id = :'ea') = 5 as ok_limite_cam \gset
 \if :ok_limite_cam \else \echo 'ÉCHEC limite camions' \quit \endif
+-- Limites réglables sans code : réglage général, puis exception pour une entreprise.
+reset role;
+update reglages set valeur = 6 where cle = 'max_camions';
+set role authenticated;
+select essai(format('insert into camions (entreprise_id, nom) values (%L, ''Six'')', :'ea')) = 'ok' and (mon_compte()->>'limite_camions')::int = 6 as ok_reglage \gset
+\if :ok_reglage \else \echo 'ÉCHEC réglage max_camions' \quit \endif
+reset role;
+update entreprises set max_chauffeurs = 2 where id = :'ea';
+set role authenticated;
+select (mon_compte()->>'limite_chauffeurs')::int = 2 and essai('select count(*) from reglages') <> 'ok' as ok_exception \gset
+\if :ok_exception \else \echo 'ÉCHEC exception par entreprise ou réglages lisibles' \quit \endif
+reset role;
+update entreprises set max_chauffeurs = null where id = :'ea';
+update reglages set valeur = 5 where cle = 'max_camions';
+delete from camions where entreprise_id = :'ea' and nom = 'Six';
+set role authenticated;
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
 
 -- Code d'accès offert (entreprise créée à la main, comme pour un client à qui on offre l'accès).

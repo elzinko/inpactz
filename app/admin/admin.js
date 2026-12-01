@@ -169,7 +169,7 @@ function tedit(){
 /* ---------- chauffeurs ---------- */
 function chauffeurs(){
  const q=S.cq.toLowerCase(),rows=CH.filter(c=>!q||(c.nom+" "+c.tel).toLowerCase().includes(q));
- return `<div class="head"><div><h2>Équipe et camions</h2><p class="lead small">Chaque tournée part avec un camion, un chauffeur et un ou deux équipiers. Seul le chauffeur se connecte à l'appli, avec son nom et son code. Chauffeurs : ${CH.length} sur ${limiteChauffeurs()}. Camions : ${CAM.length} sur ${limiteCamions()}.</p></div><div class="row"><button class="btn" data-act="newCam">${I.plus}Camion</button><button class="btn" data-act="newEq">${I.plus}Équipier</button><button class="btn pri" data-act="newCh">${I.plus}Chauffeur</button></div></div>
+ return `<div class="head"><div><h2>Équipe et camions</h2><p class="lead small">Chaque tournée part avec un camion, un chauffeur et un ou deux équipiers. Seul le chauffeur se connecte à l'appli, avec son nom et son code. Chauffeurs : ${surLimite(CH.length,limiteChauffeurs())}. Camions : ${surLimite(CAM.length,limiteCamions())}.</p></div><div class="row"><button class="btn" data-act="newCam">${I.plus}Camion</button><button class="btn" data-act="newEq">${I.plus}Équipier</button><button class="btn pri" data-act="newCh">${I.plus}Chauffeur</button></div></div>
  <div class="tool"><div class="search">${I.search}<input type="search" id="cq" placeholder="Nom ou téléphone" value="${esc(S.cq)}" autocomplete="off"></div></div>
  <h3>Chauffeurs</h3>
  <div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Téléphone</th><th>Code d'accès</th><th>Tournées à venir</th><th class="hm">Dernière tournée</th></tr></thead>
