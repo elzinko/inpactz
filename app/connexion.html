@@ -65,7 +65,7 @@ footer a{color:inherit}
 const $=s=>document.querySelector(s);
 const sb=CONFIG.supabaseUrl?supabase.createClient(CONFIG.supabaseUrl,CONFIG.supabaseCle):null;
 const q=new URLSearchParams(location.search),suite=(q.get("suite")||"/admin/").startsWith("/")?q.get("suite")||"/admin/":"/admin/";
-$("#essai").textContent=`Gratuit pour ${CONFIG.chauffeursGratuits} chauffeur, sans limite de durée. ${CONFIG.essaiJours} jours pour essayer l'abonnement (jusqu'à ${CONFIG.chauffeursMax} chauffeurs), sans carte bancaire.`;
+$("#essai").textContent=`${CONFIG.essaiJours} jours d'essai gratuit, sans carte bancaire. Ensuite ${CONFIG.prix} par mois, sans engagement.`;
 function msg(t,ok){$("#msg").innerHTML=t?`<p class="${ok?"ok":"err"}">${t.replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]))}</p>`:""}
 function onglet(o){["connexion","inscription","oubli","nouveau"].forEach(k=>$("#f-"+k).hidden=k!==o);
  document.querySelectorAll("#onglets button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.o===o));$("#onglets").hidden=o==="nouveau";msg("")}

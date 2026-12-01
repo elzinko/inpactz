@@ -8,7 +8,7 @@ function accueil(){
   <div class="card"><h3>Créer mon entreprise</h3>
    <label class="f">Nom de l'entreprise<input type="text" id="o-nom" autocomplete="organization" placeholder="ex. Collecte Seine et Loing"></label>
    <label class="f">Adresse du dépôt (départ et retour des camions)<input type="text" id="o-depot" autocomplete="street-address" placeholder="N°, rue, code postal, commune"></label>
-   <p class="small muted">Gratuit pour ${CONFIG.chauffeursGratuits} chauffeur. ${CONFIG.essaiJours} jours d'essai de l'abonnement (jusqu'à ${CONFIG.chauffeursMax} chauffeurs), sans carte bancaire.</p>
+   <p class="small muted">${CONFIG.essaiJours} jours d'essai gratuit, sans carte bancaire. Ensuite ${esc(CONFIG.prix)} par mois.</p>
    <button class="btn pri" data-act="oCreer" ${S.busy?"disabled":""}>Créer mon entreprise</button></div>
   <div class="card"><h3>J'ai un code d'accès</h3>
    <label class="f">Code reçu<input type="text" id="o-code" class="mono" autocomplete="off" placeholder="ex. INV-1A2B3C4D" style="text-transform:uppercase"></label>
@@ -17,17 +17,15 @@ function accueil(){
  </div>
  <div class="row"><button class="btn ghost" data-act="logout">${I.out}Se déconnecter</button></div>`}
 
-/** Abonnement, essai ou accès offert (sinon formule gratuite). */
-const estPro=()=>COMPTE.pro!==undefined?!!COMPTE.pro:!!COMPTE.acces;
-const limiteChauffeurs=()=>COMPTE.limite_chauffeurs||(estPro()?CONFIG.chauffeursMax:CONFIG.chauffeursGratuits);
+const limiteChauffeurs=()=>COMPTE.limite_chauffeurs||CONFIG.chauffeursMax;
 
-function bandeau(){const a=COMPTE.abonnement,e=Facturation.etat(a,estPro());
+function bandeau(){const a=COMPTE.abonnement,e=Facturation.etat(a,COMPTE.acces);
  if(!COMPTE.acces)return `<div class="card warnc"><h3>${I.warn}${esc(e.titre)}</h3><p class="small">${esc(e.detail)}</p><div class="row"><button class="btn pri sm" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button><button class="btn ghost sm" data-nav="compte">Voir le compte</button></div></div>`;
  if(a&&a.statut==="essai"&&a.offre==="essai"&&S.view!=="compte"){const j=Math.ceil((new Date(a.fin_essai)-Date.now())/864e5);
-  if(j<=5)return `<div class="bulk"><b>Essai de l'abonnement : ${j} jour${j>1?"s":""} restant${j>1?"s":""}. Ensuite, formule gratuite à ${CONFIG.chauffeursGratuits} chauffeur.</b><button class="btn sm" data-act="sAbonner">S'abonner</button></div>`}
+  if(j<=5)return `<div class="bulk"><b>Essai gratuit : ${j} jour${j>1?"s":""} restant${j>1?"s":""}</b><button class="btn sm" data-act="sAbonner">S'abonner</button></div>`}
  return ""}
 
-function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.etat(a,estPro()),v={...{type:"utilitaire",hauteur:3.4,largeur:2.2,longueur:7,poids:3.5},...(e.vehicule||{})};
+function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.etat(a,COMPTE.acces),v={...{type:"utilitaire",hauteur:3.4,largeur:2.2,longueur:7,poids:3.5},...(e.vehicule||{})};
  const fl=(id,l,val,t="text",x="")=>`<label class="f">${l}<input type="${t}" id="${id}" value="${esc(val)}" ${x}></label>`;
  return `<div class="head"><div><h2>Compte</h2><p class="lead small">${esc(e.nom)} · connecté avec ${esc(S.email||"")}</p></div><button class="btn ghost" data-act="logout">${I.out}Se déconnecter</button></div>
  <div class="tgrid"><div style="display:flex;flex-direction:column;gap:14px;min-width:0">
@@ -70,10 +68,10 @@ function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.e
 /** Boutons de l'abonnement : s'abonner, résilier, reprendre, paiement et factures. */
 function boutonsAbonnement(a){if(!a||a.offre==="offert")return"";
  const stripe=a.fournisseur==="stripe"&&a.ref_abonnement,srv=CONFIG.fonctions&&stripe,b=[];
- if(a.statut==="essai"||(a.statut==="annule"&&!estPro())||!stripe)b.push(`<button class="btn pri" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button>`);
+ if(a.statut==="essai"||(a.statut==="annule"&&!COMPTE.acces)||!stripe)b.push(`<button class="btn pri" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button>`);
  else{
   if(a.statut==="actif")b.push(srv?`<button class="btn" data-act="resilier">Résilier l'abonnement</button>`:"");
-  if(a.statut==="annule"&&estPro())b.push(srv?`<button class="btn pri" data-act="reprendre">Reprendre l'abonnement</button>`:"");
+  if(a.statut==="annule"&&COMPTE.acces)b.push(srv?`<button class="btn pri" data-act="reprendre">Reprendre l'abonnement</button>`:"");
   b.push(srv?`<button class="btn ${a.statut==="impaye"?"pri":""}" data-act="portail">${a.statut==="impaye"?"Mettre à jour le paiement":"Paiement et factures"}</button>`
    :CONFIG.paiement.lienGestion?`<button class="btn" data-act="gerer">Gérer ou résilier l'abonnement</button>`:"")}
  const note=a.statut==="actif"&&stripe?`<p class="small muted">Sans engagement : la résiliation prend effet à la fin du mois payé, sans frais. Vos données restent exportables.</p>`:"";

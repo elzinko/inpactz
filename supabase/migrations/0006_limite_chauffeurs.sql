@@ -1,30 +1,13 @@
--- Formules : gratuite pour 1 chauffeur, sans limite de durée ; abonnement (ou essai, ou accès
--- offert) jusqu'à 5 chauffeurs. Les données restent modifiables dans les deux cas.
-
--- Ancien acces_actif : vrai pendant l'essai, l'abonnement payé ou un accès offert.
-create or replace function public.formule_pro(e uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from abonnements a where a.entreprise_id = e and (
-      a.offre = 'offert'
-      or a.statut = 'actif'
-      or (a.statut = 'essai' and a.fin_essai > now())
-      or (a.statut = 'annule' and a.fin_periode > now())
-    ))
-$$;
-
--- Toute entreprise inscrite garde l'accès (formule gratuite au minimum).
-create or replace function public.acces_actif(e uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from abonnements a where a.entreprise_id = e)
-$$;
+-- Limite de 5 chauffeurs par entreprise (essai, abonnement ou accès offert).
+-- Pas de formule gratuite : à la fin de l'essai sans abonnement, les données restent
+-- consultables mais ne sont plus modifiables (acces_actif, inchangé).
 
 create or replace function public.limite_chauffeurs(e uuid) returns int
 language sql stable security definer set search_path = public as $$
-  select case when formule_pro(e) then 5 else 1 end
+  select 5
 $$;
 
--- Les premiers chauffeurs créés, dans la limite de la formule, peuvent se connecter.
+-- Seuls les premiers chauffeurs créés, dans la limite, peuvent se connecter.
 create or replace function public.chauffeur_actif(c public.chauffeurs) returns boolean
 language sql stable security definer set search_path = public as $$
   select (select count(*) from chauffeurs x where x.entreprise_id = c.entreprise_id
@@ -39,8 +22,8 @@ begin
   select count(*) into n from chauffeurs where entreprise_id = new.entreprise_id;
   l := limite_chauffeurs(new.entreprise_id);
   if n >= l then
-    raise exception 'Limite de % chauffeur% atteinte pour votre formule', l, case when l > 1 then 's' else '' end
-      using errcode = 'P0001', hint = case when l = 1 then 'abonnement' else 'maximum' end;
+    raise exception 'Limite de % chauffeur% atteinte', l, case when l > 1 then 's' else '' end
+      using errcode = 'P0001';
   end if;
   return new;
 end $$;
@@ -78,7 +61,7 @@ begin
   return j;
 end $$;
 
--- Une session ouverte cesse de fonctionner si le chauffeur sort de la limite (fin d'abonnement).
+-- Une session ouverte cesse de fonctionner si le chauffeur sort de la limite.
 create or replace function public.chauffeur_par_jeton(p_jeton text) returns public.chauffeurs
 language sql stable security definer set search_path = public as $$
   select c.* from chauffeur_sessions s join chauffeurs c on c.id = s.chauffeur_id
@@ -93,7 +76,6 @@ language sql stable security definer set search_path = public as $$
     'role', m.role,
     'abonnement', to_jsonb(a),
     'acces', acces_actif(e.id),
-    'pro', formule_pro(e.id),
     'limite_chauffeurs', limite_chauffeurs(e.id),
     'membres', (select count(*) from membres x where x.entreprise_id = e.id))
   from membres m join entreprises e on e.id = m.entreprise_id left join abonnements a on a.entreprise_id = e.id
@@ -101,40 +83,8 @@ language sql stable security definer set search_path = public as $$
   limit 1
 $$;
 
--- Conservation : une entreprise en formule gratuite dont aucun administrateur ne s'est connecté
--- depuis 6 mois (et sans abonnement depuis 6 mois) est effacée. Jamais un accès offert.
-create or replace function public.purger_donnees() returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare n_ent int; n_users int; n_sess int; n_codes int;
-begin
-  with fin as (
-    select a.entreprise_id
-      from abonnements a
-     where a.offre <> 'offert'
-       and not formule_pro(a.entreprise_id)
-       and greatest(coalesce(a.fin_periode, '-infinity'), coalesce(a.fin_essai, '-infinity'), a.maj_le) < now() - interval '6 months'
-       and not exists (
-         select 1 from membres m join auth.users u on u.id = m.user_id
-          where m.entreprise_id = a.entreprise_id
-            and coalesce(u.last_sign_in_at, u.created_at) >= now() - interval '6 months')
-  ), x as (delete from entreprises e using fin where e.id = fin.entreprise_id returning 1)
-  select count(*) into n_ent from x;
-
-  with x as (
-    delete from auth.users u
-     where not exists (select 1 from membres m where m.user_id = u.id)
-       and coalesce(u.last_sign_in_at, u.created_at) < now() - interval '6 months'
-    returning 1)
-  select count(*) into n_users from x;
-
-  with x as (delete from chauffeur_sessions where expire_le < now() returning 1) select count(*) into n_sess from x;
-  with x as (delete from codes_acces where expire_le < now() - interval '30 days' returning 1) select count(*) into n_codes from x;
-
-  return jsonb_build_object('entreprises', n_ent, 'comptes', n_users, 'sessions', n_sess, 'codes', n_codes);
-end $$;
-
-revoke all on function public.purger_donnees(), public.chauffeur_limite(), public.chauffeur_par_jeton(text),
+revoke all on function public.chauffeur_limite(), public.chauffeur_par_jeton(text),
   public.chauffeur_actif(public.chauffeurs) from public, anon, authenticated;
-revoke all on function public.formule_pro(uuid), public.limite_chauffeurs(uuid) from public, anon;
-grant execute on function public.formule_pro(uuid), public.limite_chauffeurs(uuid) to authenticated;
+revoke all on function public.limite_chauffeurs(uuid) from public, anon;
+grant execute on function public.limite_chauffeurs(uuid) to authenticated;
 grant execute on function public.chauffeur_noms(text), public.chauffeur_connexion(text, uuid, text) to anon, authenticated;

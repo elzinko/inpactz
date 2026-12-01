@@ -169,7 +169,7 @@ function tedit(){
 /* ---------- chauffeurs ---------- */
 function chauffeurs(){
  const q=S.cq.toLowerCase(),rows=CH.filter(c=>!q||(c.nom+" "+c.tel).toLowerCase().includes(q));
- return `<div class="head"><div><h2>Équipe et camions</h2><p class="lead small">Chaque tournée part avec un camion, un chauffeur et un ou deux équipiers. Seul le chauffeur se connecte à l'appli, avec son nom et son code. Chauffeurs : ${CH.length} sur ${limiteChauffeurs()}${estPro()?"":" (formule gratuite)"}.</p></div><div class="row"><button class="btn" data-act="newCam">${I.plus}Camion</button><button class="btn" data-act="newEq">${I.plus}Équipier</button><button class="btn pri" data-act="newCh">${I.plus}Chauffeur</button></div></div>
+ return `<div class="head"><div><h2>Équipe et camions</h2><p class="lead small">Chaque tournée part avec un camion, un chauffeur et un ou deux équipiers. Seul le chauffeur se connecte à l'appli, avec son nom et son code. Chauffeurs : ${CH.length} sur ${limiteChauffeurs()}.</p></div><div class="row"><button class="btn" data-act="newCam">${I.plus}Camion</button><button class="btn" data-act="newEq">${I.plus}Équipier</button><button class="btn pri" data-act="newCh">${I.plus}Chauffeur</button></div></div>
  <div class="tool"><div class="search">${I.search}<input type="search" id="cq" placeholder="Nom ou téléphone" value="${esc(S.cq)}" autocomplete="off"></div></div>
  <h3>Chauffeurs</h3>
  <div class="tblw"><table class="dt"><thead><tr><th>Nom</th><th>Téléphone</th><th>Code d'accès</th><th>Tournées à venir</th><th class="hm">Dernière tournée</th></tr></thead>
@@ -373,7 +373,7 @@ document.addEventListener("click",async e=>{
     now?`${ts.length} tournée${ts.length>1?"s":""} envoyée${ts.length>1?"s":""} aux chauffeurs`:`${ts.length} tournée${ts.length>1?"s":""} programmée${ts.length>1?"s":""} : ${PROG[S.pmode].toLowerCase()}`);break}
   case "unprog":{const ts=dayTours(S.pday).filter(t=>!t.envoyee&&t.prog);await enr(async()=>{await sauverPlusieurs("tournees",ts.map(t=>({...t,prog:""})));ts.forEach(t=>t.prog="")},"Programmation annulée, retour en brouillon");break}
   case "newTourDay":go(()=>openTourEditor(null));break;
-  case "newCh":if(CH.length>=limiteChauffeurs()){toast(estPro()?`Votre abonnement compte ${limiteChauffeurs()} chauffeurs au maximum.`:`La formule gratuite compte ${limiteChauffeurs()} chauffeur. Abonnez-vous (écran Compte) pour passer à ${CONFIG.chauffeursMax}.`,5000);return}S.form={id:uid(),nom:"",tel:"",code:String(1000+Math.floor(Math.random()*9000))};S.panel="chauffeur";S.confirm=false;render();break;
+  case "newCh":if(CH.length>=limiteChauffeurs()){toast(`L'abonnement compte ${limiteChauffeurs()} chauffeurs au maximum.`,5000);return}S.form={id:uid(),nom:"",tel:"",code:String(1000+Math.floor(Math.random()*9000))};S.panel="chauffeur";S.confirm=false;render();break;
   case "genCode":$("#c-code").value=String(1000+Math.floor(Math.random()*9000));break;
   case "saveCh":{const c=S.form;c.nom=$("#c-nom").value.trim();c.tel=$("#c-tel").value.trim();c.code=$("#c-code").value.trim();if(!c.nom){toast("Indiquez un nom.");return}if(!/^\d{4}$/.test(c.code)){toast("Le code doit faire 4 chiffres.");return}
    await enr(async()=>{await sauver("chauffeurs",c);const ex=CH.find(x=>x.id===c.id);if(ex)Object.assign(ex,c);else CH.push({...c});S.panel=null},"Chauffeur enregistré");break}

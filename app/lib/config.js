@@ -8,8 +8,7 @@ const CONFIG={
  routage:"",
  prix:"9,90 €",
  essaiJours:14,
- // Formules : gratuite jusqu'à chauffeursGratuits, abonnement jusqu'à chauffeursMax (règle appliquée par la base).
- chauffeursGratuits:1,
+ // Nombre maximal de chauffeurs par entreprise (règle appliquée par la base, 0006).
  chauffeursMax:5,
  // Paiement : prestataire interchangeable, voir lib/facturation.js. Vide : pas de paiement en ligne.
  // Stripe : lienAbonnement = Payment Link de l'abonnement à 9,90 €/mois, lienGestion = lien du portail client.

@@ -43,7 +43,7 @@
   }
   const visible = (t) => t.date && (t.envoyee || t.prog);
   const rpc = {
-    mon_compte() { const db = lire(), e = db.entreprises[0]; return { entreprise: e, role: "proprietaire", abonnement: db.abonnements[0], acces: true, pro: true, limite_chauffeurs: 5, membres: 1 }; },
+    mon_compte() { const db = lire(), e = db.entreprises[0]; return { entreprise: e, role: "proprietaire", abonnement: db.abonnements[0], acces: true, limite_chauffeurs: 5, membres: 1 }; },
     inviter_admin() { return "INV-TEST1234"; },
     chauffeur_noms({ p_code }) { const db = lire(); return p_code === "DEMO-001" ? db.chauffeurs.map((c) => ({ id: c.id, nom: c.nom })) : []; },
     chauffeur_connexion({ p_chauffeur, p_code }) { const db = lire(), c = db.chauffeurs.find((x) => x.id === p_chauffeur); if (!c || c.code !== p_code) return null; const j = "j-" + c.id; db.sessions.push({ j, c: c.id }); ecrire(db); return j; },

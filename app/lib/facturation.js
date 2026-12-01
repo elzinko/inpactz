@@ -18,13 +18,12 @@ const Facturation={
  sAbonner(entreprise,email){if(!this.disponible())return false;location.href=this.lienAbonnement(entreprise,email);return true},
  gerer(){const l=(CONFIG.paiement||{}).lienGestion;if(!l)return false;window.open(l,"_blank","noopener");return true},
  /** Texte d'état de l'abonnement pour l'écran Compte. */
- etat(abo,pro){if(!abo)return{titre:"Aucun abonnement",detail:"",cls:"bad"};
+ etat(abo,acces){if(!abo)return{titre:"Aucun abonnement",detail:"",cls:"bad"};
   const jours=d=>Math.max(0,Math.ceil((new Date(d)-Date.now())/864e5)),date=d=>new Date(d).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
   if(abo.offre==="offert")return{titre:"Accès offert",detail:"Toutes les fonctions, sans abonnement à payer.",cls:"ok"};
   if(abo.statut==="actif")return{titre:"Abonnement actif",detail:`${CONFIG.prix} par mois${abo.fin_periode?` · prochaine échéance le ${date(abo.fin_periode)}`:""}`,cls:"ok"};
-  if(abo.statut==="essai"&&pro)return{titre:"Essai gratuit",detail:`${jours(abo.fin_essai)} jour${jours(abo.fin_essai)>1?"s":""} restant${jours(abo.fin_essai)>1?"s":""}, jusqu'au ${date(abo.fin_essai)}`,cls:"info"};
-  if(abo.statut==="annule"&&pro)return{titre:"Abonnement résilié",detail:`Accès jusqu'au ${date(abo.fin_periode)}`,cls:"warn"};
-  const g=`Formule gratuite : ${CONFIG.chauffeursGratuits} chauffeur. Abonnez-vous pour passer à ${CONFIG.chauffeursMax} chauffeurs.`;
-  if(abo.statut==="impaye")return{titre:"Paiement en attente",detail:`Mettez à jour votre moyen de paiement. En attendant : ${g.charAt(0).toLowerCase()+g.slice(1)}`,cls:"bad"};
-  return{titre:"Formule gratuite",detail:`${CONFIG.chauffeursGratuits} chauffeur, sans limite de durée. Abonnez-vous pour passer à ${CONFIG.chauffeursMax} chauffeurs.`,cls:"info"}}
+  if(abo.statut==="essai"&&acces)return{titre:"Essai gratuit",detail:`${jours(abo.fin_essai)} jour${jours(abo.fin_essai)>1?"s":""} restant${jours(abo.fin_essai)>1?"s":""}, jusqu'au ${date(abo.fin_essai)}`,cls:"info"};
+  if(abo.statut==="annule"&&acces)return{titre:"Abonnement résilié",detail:`Accès jusqu'au ${date(abo.fin_periode)}`,cls:"warn"};
+  if(abo.statut==="impaye")return{titre:"Paiement en attente",detail:"Vos données restent consultables. Mettez à jour votre moyen de paiement.",cls:"bad"};
+  return{titre:"Essai terminé",detail:"Vos données restent consultables. Abonnez-vous pour continuer à préparer vos tournées.",cls:"bad"}}
 };
