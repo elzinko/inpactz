@@ -124,3 +124,8 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 .mapping td,.mapping th{white-space:nowrap}
 .tabs.nav button[data-nav=compte]{display:none}
 .mv{display:flex;gap:2px}.mv .btn{min-height:36px;padding:4px 10px}
+/* Heure de départ et heures de passage estimées (éditeur de tournée) */
+.dep{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted)}
+.dep svg{width:16px;height:16px}
+.dep input{width:auto;min-height:0;padding:4px 8px;font:500 .9rem var(--f-mono)}
+.steps .eta{display:block;font:500 .78rem var(--f-mono);color:var(--muted);margin-top:2px}
