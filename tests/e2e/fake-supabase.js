@@ -26,9 +26,14 @@
     upsert(rows) { this.op = "upsert"; this.rows = [].concat(rows); return this; }
     delete() { this.op = "delete"; return this; }
     update(ch) { this.op = "update"; this.ch = ch; return this; }
+    insert(rows) { this.op = "insert"; this.rows = [].concat(rows); return this; }
     then(res, rej) {
       const db = lire(); const tab = db[this.t] || (db[this.t] = []);
       let out = null;
+      // Comme en production : sur chauffeurs, la modification est limitée à nom, tel et code (pas d'upsert possible).
+      if (this.op === "upsert" && this.t === "chauffeurs") return Promise.resolve({ data: null, error: { message: "permission denied for table chauffeurs" } }).then(res, rej);
+      if (this.op === "update" && this.t === "chauffeurs" && Object.keys(this.ch).some((k) => !["nom", "tel", "code"].includes(k))) return Promise.resolve({ data: null, error: { message: "permission denied for table chauffeurs" } }).then(res, rej);
+      if (this.op === "insert") this.rows.forEach((r) => { if (tab.some((x) => x.id === r.id)) throw new Error("doublon"); tab.push({ cree: new Date().toISOString(), ...r }); });
       if (this.op === "select") out = tab.filter((r) => this.f.every((f) => f(r)));
       if (this.op === "upsert") this.rows.forEach((r) => { const i = tab.findIndex((x) => x.id === r.id); if (i >= 0) tab[i] = { ...tab[i], ...r }; else tab.push({ cree: new Date().toISOString(), ...r }); });
       if (this.op === "delete") {
@@ -36,7 +41,7 @@
         db[this.t] = tab.filter((r) => !del.includes(r.id));
         if (this.t === "fiches") db.tournees.forEach((t) => { t.arrets = t.arrets.filter((a) => !del.includes(a)); });
       }
-      if (this.op === "update") tab.filter((r) => this.f.every((f) => f(r))).forEach((r) => Object.assign(r, this.ch));
+      if (this.op === "update") { out = tab.filter((r) => this.f.every((f) => f(r))); out.forEach((r) => Object.assign(r, this.ch)); }
       ecrire(db);
       return ok(out).then(res, rej);
     }
