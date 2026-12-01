@@ -12,6 +12,8 @@ function render(){
  $("#sub").textContent=S.me?`${S.entNom?S.entNom+" · ":""}${CHn(S.me)}`:"Appli chauffeur";
  $("#topR").innerHTML=S.me?`<button class="btn ghost sm" data-act="logout">${I.out}Sortir</button>`:"";
  $("#main").innerHTML=!sb?`<div class="empty">Service pas encore configuré.</div>`:!S.me?(S.jeton&&!S.charge?`<div class="empty">Chargement…</div>`:login()):CT()?tourView():S.past?pastView():home();
+ const nA=S.me?fileAttente().length:0;
+ if(S.me&&(!navigator.onLine||nA))$("#main").insertAdjacentHTML("afterbegin",`<div class="horsligne" role="status">${navigator.onLine?`Envoi de ${nA} marquage${nA>1?"s":""} en cours…`:`Hors connexion${nA?` : ${nA} marquage${nA>1?"s":""} enregistré${nA>1?"s":""} sur le téléphone, envoi au retour du réseau`:". Les marquages sont gardés sur le téléphone."}`}</div>`);
  $("#bottom").innerHTML=S.me&&CT()&&S.mode==="un"&&seq(CT()).length?dock():"";
  monterCartes();verrouEcran(!!(S.me&&CT()));
 }
@@ -114,7 +116,7 @@ let envoi=false;
 async function vider(){if(envoi||!S.jeton)return;envoi=true;try{let f=fileAttente();
  while(f.length){const x=f[0];const {error}=await sb.rpc("chauffeur_marquer",{p_jeton:S.jeton,p_tournee:x.t,p_arret:x.a||null,p_valeur:x.v||"",p_etape:x.e??null});
   if(error){if(!navigator.onLine||/fetch|network/i.test(error.message))break;console.warn(error)}
-  f=fileAttente().slice(1);LS.set("ch-file",JSON.stringify(f))}}finally{envoi=false}}
+  f=fileAttente().slice(1);LS.set("ch-file",JSON.stringify(f))}}finally{envoi=false;if(S.me&&!fileAttente().length&&$(".horsligne"))render()}}
 function pousser(x){const f=fileAttente();if(x.a==null){const k=f.findIndex(y=>y.t===x.t&&y.a==null);if(k>=0)f.splice(k,1)}f.push(x);LS.set("ch-file",JSON.stringify(f));vider()}
 let etapeT=null;const noterEtape=t=>{clearTimeout(etapeT);etapeT=setTimeout(()=>pousser({t:t.id,e:t.i}),800)};
 
@@ -150,7 +152,8 @@ document.addEventListener("click",async e=>{
  }
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="pin")$('[data-act="login"]').click();if(e.key==="Enter"&&e.target.id==="ent")$('[data-act="ent"]').click()});
-addEventListener("online",()=>{vider();charger()});
+addEventListener("online",()=>{vider().then(render);charger()});
+addEventListener("offline",render);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.jeton){vider();charger()}});
 setInterval(()=>{if(document.visibilityState==="visible"&&S.jeton&&!CT())charger()},120000);
 render();if(S.jeton)vider().then(charger);else S.charge=true;

@@ -145,7 +145,13 @@ const erreurs = [];
   if (!(await tel.$('.stepcard a[href^="https://waze.com/ul?ll="]'))) erreurs.push("lien Waze absent");
   if (!(await tel.$('.stepcard a[href^="sms:0600000002?&body="]'))) erreurs.push("lien SMS absent"); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/12-chauffeur-etape.png` });
-  await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
+  // Hors connexion : le marquage est gardé et signalé, puis envoyé au retour du réseau.
+  await ctx.setOffline(true);
+  await tel.click('.dock [data-v="ok"]'); await tel.waitForSelector(".horsligne");
+  await tel.screenshot({ path: `${SORTIE}/12b-chauffeur-hors-ligne.png` });
+  await ctx.setOffline(false);
+  await tel.waitForSelector(".horsligne", { state: "detached", timeout: 15000 }).catch(() => erreurs.push("bandeau hors connexion resté affiché"));
+  await tel.waitForTimeout(400);
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
   await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
