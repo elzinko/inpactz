@@ -65,5 +65,18 @@
       ]
     }
   ],
-  "cleanUrls": false
+  "cleanUrls": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "inpactz.vercel.app"
+        }
+      ],
+      "destination": "https://itinerez.vercel.app/:path*",
+      "permanent": true
+    }
+  ]
 }
