@@ -64,6 +64,14 @@ function chemin(ids){return [DEPOT,...ids.map(G).filter(Boolean),DEPOT].filter(a
 function km(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++)s+=dist(f[i],f[i+1]);return s}
 function minutes(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++){const l=leg(f[i],f[i+1]);s+=l?l.min:hav(f[i],f[i+1])/38*60}return s}
 const duree=ids=>minutes(ids)+ids.length*8;
+/* Heures de passage estimées : départ du dépôt à dep ("08:00"), trajets enregistrés sinon estimés, 8 min sur place par arrêt. */
+const LSH={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const heureDepart=()=>/^\d{2}:\d{2}$/.test(LSH.get("it-depart")||"")?LSH.get("it-depart"):"08:00";
+const fh=m=>{m=Math.round(m);return `${Math.floor(m/60)%24} h ${pad2(((m%60)+60)%60)}`};
+function horaires(ids,dep=heureDepart()){const [h,mi]=dep.split(":").map(Number);let t=h*60+mi,prev=DEPOT;const arr=[];
+ const trajet=(a,b)=>{if(!aPos(a)||!aPos(b))return 0;const l=leg(a,b);return l?l.min:hav(a,b)/38*60};
+ ids.forEach(id=>{const p=G(id);if(p)t+=trajet(prev,p);arr.push(t);t+=8;if(aPos(p))prev=p});
+ return{arr,fin:t+trajet(prev,DEPOT),dep:h*60+mi}}
 const nearestDech=p=>aPos(p)?(DECH.filter(aPos).reduce((b,d)=>!b||hav(p,d)<hav(p,b)?d:b,null)?.id||""):"";
 function proposeDech(ids){const n={};ids.forEach(id=>{const f=G(id);if(f&&f.dech&&D(f.dech))n[f.dech]=(n[f.dech]||0)+1});const best=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];return best?best[0]:""}
 const seq=t=>t.dech&&D(t.dech)?[...t.ids,"D:"+t.dech]:t.ids;

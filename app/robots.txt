@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /chauffeur/
+Disallow: /outil.html
+Sitemap: https://itinerez.vercel.app/sitemap.xml

@@ -4,12 +4,21 @@ const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:
 const sb=CONFIG.supabaseUrl&&typeof supabase!=="undefined"?supabase.createClient(CONFIG.supabaseUrl,CONFIG.supabaseCle,{auth:{persistSession:false}}):null;
 const S={me:null,jeton:LS.get("ch-jeton"),ent:LS.get("ch-entreprise")||"",noms:null,pick:LS.get("ch-nom")||"",tour:null,mode:"un",entNom:"",charge:false};
 const CT=()=>T(S.tour);
+/* Écran allumé pendant une tournée ouverte (le téléphone sert de GPS et de liste). */
+let verrou=null,verrouDemande=false,verrouVoulu=false;
+async function verrouEcran(on){verrouVoulu=on;try{
+ if(on&&!verrou&&!verrouDemande&&"wakeLock" in navigator&&document.visibilityState==="visible"){verrouDemande=true;
+  try{const v=await navigator.wakeLock.request("screen");v.addEventListener("release",()=>{if(verrou===v)verrou=null});verrou=v}finally{verrouDemande=false}
+  if(!verrouVoulu)verrouEcran(false)}
+ else if(!on&&verrou){const v=verrou;verrou=null;await v.release()}}catch(e){}}
 function render(){
  $("#sub").textContent=S.me?`${S.entNom?S.entNom+" · ":""}${CHn(S.me)}`:"Appli chauffeur";
  $("#topR").innerHTML=S.me?`<button class="btn ghost sm" data-act="logout">${I.out}Sortir</button>`:"";
  $("#main").innerHTML=!sb?`<div class="empty">Service pas encore configuré.</div>`:!S.me?(S.jeton&&!S.charge?`<div class="empty">Chargement…</div>`:login()):CT()?tourView():S.past?pastView():home();
+ const nA=S.me?fileAttente().length:0;
+ if(S.me&&(!navigator.onLine||nA))$("#main").insertAdjacentHTML("afterbegin",`<div class="horsligne" role="status">${navigator.onLine?`Envoi de ${nA} marquage${nA>1?"s":""} en cours…`:`Hors connexion${nA?` : ${nA} marquage${nA>1?"s":""} enregistré${nA>1?"s":""} sur le téléphone, envoi au retour du réseau`:". Les marquages sont gardés sur le téléphone."}`}</div>`);
  $("#bottom").innerHTML=S.me&&CT()&&S.mode==="un"&&seq(CT()).length?dock():"";
- monterCartes();
+ monterCartes();verrouEcran(!!(S.me&&CT()));
 }
 function login(){
  if(!S.noms)return `<div class="login"><h2>Connexion</h2><p class="lead">Tapez le code de votre entreprise. Le bureau vous l'a donné.</p>
@@ -29,12 +38,20 @@ function card(t){const [l,c]=statut(t),d=Object.keys(t.st).length,o=(t.eq||[]).m
  <span class="tl">${I.truck}<span>Camion <b>${esc(CAMn(t.cam))}</b></span></span>
  <span class="tl">${I.users}<span>${o.length?`Avec <b>${o.map(esc).join("</b> et <b>")}</b>`:"Seul à bord"}</span></span>
  ${d?`${progBar(t)}<span class="mono small muted">${d} / ${seq(t).length} étapes faites</span>`:""}</button>`}
+/* GPS choisi par le chauffeur (gardé sur le téléphone) : Google Maps, Waze ou Plans d'Apple. */
+const GPS={google:["Google Maps",(p,q)=>`https://www.google.com/maps/dir/?api=1&destination=${p||q}&travelmode=driving`],
+ waze:["Waze",(p,q)=>p?`https://waze.com/ul?ll=${p}&navigate=yes`:`https://waze.com/ul?q=${q}&navigate=yes`],
+ apple:["Plans",(p,q)=>`https://maps.apple.com/?daddr=${p||q}&dirflg=d`]};
+const gps=()=>GPS[LS.get("ch-gps")]?LS.get("ch-gps"):"google";
+const lienGPS=f=>GPS[gps()][1](aPos(f)?f.lat+","+f.lon:"",encodeURIComponent([f.adr,f.cp,f.ville].join(" ")));
+const choixGPS=()=>`<div class="gpsc"><span class="small muted">Mon GPS</span><div class="seg" role="group" aria-label="GPS">${Object.entries(GPS).map(([k,[l]])=>`<button data-act="gps" data-g="${k}" aria-pressed="${gps()===k}">${l}</button>`).join("")}</div></div>`;
 function home(){
  const mine=TOURS.filter(t=>t.ch===S.me&&t.envoyee).sort((a,b)=>a.date.localeCompare(b.date));
  const todo=mine.filter(t=>statut(t)[0]!=="Terminée"),done=mine.filter(t=>statut(t)[0]==="Terminée");
  return `<h2>Mes tournées</h2>
  ${todo.length?`<ul class="flist">${todo.map(t=>`<li>${card(t)}</li>`).join("")}</ul>`:`<div class="empty">Aucune tournée à faire.</div>`}
- ${done.length?`<button class="btn full" data-act="past">${I.clock}Tournées passées (${done.length})</button>`:""}`}
+ ${done.length?`<button class="btn full" data-act="past">${I.clock}Tournées passées (${done.length})</button>`:""}
+ ${choixGPS()}`}
 function pastView(){const done=TOURS.filter(t=>t.ch===S.me&&t.envoyee&&statut(t)[0]==="Terminée").sort((a,b)=>b.date.localeCompare(a.date));
  return `<button class="btn ghost sm" style="padding-left:2px;align-self:flex-start" data-act="home">← Mes tournées</button><h2>Tournées passées</h2>
  <ul class="flist">${done.map(t=>`<li>${card(t)}</li>`).join("")}</ul>`}
@@ -49,16 +66,31 @@ function tourView(){
  ${progBar(t,i)}
  <div class="map stick" style="height:260px">${mapSVG(seq(t),{h:260,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <ul class="steps">${seq(t).map((id,j)=>{const g=G(id),s=t.st[id];return `<li class="${j===i?"here":""}"><span class="k ${s==="ok"?"ok":s==="ko"?"bad":j===i?"cur":""}">${j+1}</span><button class="go" data-act="goto" data-i="${j}"><b>${esc(fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}</span></button><span class="qa"><button class="y" aria-label="Fait" aria-pressed="${s==="ok"}" data-act="mark" data-id="${id}" data-v="ok">${I.check}</button><button class="n" aria-label="Pas fait" aria-pressed="${s==="ko"}" data-act="mark" data-id="${id}" data-v="ko">${I.x}</button></span></li>`}).join("")}</ul>
+ ${(u=>u?`<a class="btn full" href="${esc(u.url)}" target="_blank" rel="noopener">${I.nav}Suite du trajet dans Google Maps (${u.n} arrêt${u.n>1?"s":""})</a>`:"")(trajetGoogle(t))}
  <p class="note">Touchez un client pour le repérer sur la carte. « Un par un » ouvre sa fiche. ✓ et ✗ se corrigent à tout moment.</p>`;
- return `${head}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
+ return `${head}${done>=seq(t).length?bilan(t):""}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
  <div class="map" style="height:200px">${mapSVG(seq(t),{h:200,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <div class="stepcard ${st==="ok"?"ok":st==="ko"?"bad":""}">
   ${f.isDech?`<span class="chip info" style="align-self:flex-start">${I.bin} Fin de tournée : déchetterie</span>`:""}<div class="between"><p class="who">${esc(f.nom)} ${esc(f.prenom)}</p>${st?`<span class="chip ${st==="ok"?"ok":"bad"}">${st==="ok"?"Fait":"Pas fait"}</span>`:""}</div>
   <p class="lead" style="color:var(--ink)">${esc(f.adr)}<br>${esc(f.cp)} ${esc(f.ville)}</p>
   ${f.infos?`<div class="infos"><b>${f.isDech?"Horaires et consignes":"Infos"}</b>${esc(f.infos)}</div>`:""}
-  <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${aPos(f)?f.lat+","+f.lon:encodeURIComponent([f.adr,f.cp,f.ville].join(" "))}&travelmode=driving" target="_blank" rel="noopener">${I.nav}Itinéraire</a></div>
+  <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="${esc(lienGPS(f))}" target="_blank" rel="noopener">${I.nav}<span>Itinéraire<small>${GPS[gps()][0]}</small></span></a></div>
+  ${!f.isDech&&mobile(f.tel)?`<a class="btn" href="${esc(lienSMS(f))}">${I.clock}Prévenir de notre arrivée (SMS)</a>`:""}
  </div>`}
+/* SMS préparé dans l'appli Messages du téléphone (envoyé par le chauffeur, aucun service payant). */
+const mobile=t=>/^(\+33|0033|0)[67]\d{8}$/.test(String(t||"").replace(/[^\d+]/g,""));
+const lienSMS=f=>`sms:${String(f.tel).replace(/[^\d+]/g,"")}?&body=${encodeURIComponent(`Bonjour, ${S.entNom?`ici l'équipe ${S.entNom}. `:""}Nous arrivons chez vous d'ici 15 minutes environ.`)}`;
+/* Suite du trajet en une fois dans Google Maps : les arrêts restants (9 étapes au plus, limite de Google), puis le dépôt. */
+function trajetGoogle(t){const pos=p=>aPos(p)?p.lat+","+p.lon:"";const reste=seq(t).filter(id=>!t.st[id]).map(G).filter(g=>g&&aPos(g));if(!reste.length)return null;
+ const fin=reste.length>9?reste[9]:aPos(DEPOT)?DEPOT:reste[reste.length-1],etapes=reste.slice(0,9).filter(g=>g!==fin);
+ return{n:Math.min(reste.length,10),url:`https://www.google.com/maps/dir/?api=1&destination=${pos(fin)}${etapes.length?"&waypoints="+encodeURIComponent(etapes.map(pos).join("|")):""}&travelmode=driving`}}
+/* Bilan affiché quand toutes les étapes sont traitées : ce qui reste, et le chemin du retour. */
+function bilan(t){const ko=seq(t).filter(id=>t.st[id]==="ko").map(G).filter(Boolean),ok=seq(t).length-ko.length;
+ return `<div class="bilan"><p class="who">Tournée terminée</p>
+ <p class="lead" style="color:var(--ink)"><b>${ok}</b> étape${ok>1?"s":""} faite${ok>1?"s":""}${ko.length?` · <b>${ko.length}</b> pas faite${ko.length>1?"s":""}`:""}</p>
+ ${ko.length?`<p class="small">À signaler au bureau : ${ko.map(g=>esc(g.isDech?g.nom:fullName(g))).join(", ")}</p>`:""}
+ <div class="two">${aPos(DEPOT)?`<a class="btn pri" href="${esc(lienGPS({...DEPOT,cp:"",ville:""}))}" target="_blank" rel="noopener">${I.nav}Retour au dépôt</a>`:`<span></span>`}<button class="btn" data-act="home">Mes tournées</button></div></div>`}
 function dock(){const t=CT(),id=seq(t)[t.i],s=t.st[id];
  return `<div class="dock"><div class="dock-in">
  <button class="btn" data-act="prev" aria-label="Étape précédente" ${t.i===0?"disabled":""}>${I.prev}</button>
@@ -92,7 +124,7 @@ let envoi=false;
 async function vider(){if(envoi||!S.jeton)return;envoi=true;try{let f=fileAttente();
  while(f.length){const x=f[0];const {error}=await sb.rpc("chauffeur_marquer",{p_jeton:S.jeton,p_tournee:x.t,p_arret:x.a||null,p_valeur:x.v||"",p_etape:x.e??null});
   if(error){if(!navigator.onLine||/fetch|network/i.test(error.message))break;console.warn(error)}
-  f=fileAttente().slice(1);LS.set("ch-file",JSON.stringify(f))}}finally{envoi=false}}
+  f=fileAttente().slice(1);LS.set("ch-file",JSON.stringify(f))}}finally{envoi=false;if(S.me&&!fileAttente().length&&$(".horsligne"))render()}}
 function pousser(x){const f=fileAttente();if(x.a==null){const k=f.findIndex(y=>y.t===x.t&&y.a==null);if(k>=0)f.splice(k,1)}f.push(x);LS.set("ch-file",JSON.stringify(f));vider()}
 let etapeT=null;const noterEtape=t=>{clearTimeout(etapeT);etapeT=setTimeout(()=>pousser({t:t.id,e:t.i}),800)};
 
@@ -116,6 +148,7 @@ document.addEventListener("click",async e=>{
   case "home":go(()=>{S.tour=null;S.past=false});charger();break;
   case "past":go(()=>S.past=true);break;
   case "mode":go(()=>S.mode=el.dataset.m);break;
+  case "gps":LS.set("ch-gps",el.dataset.g);render();toast("Itinéraires ouverts avec "+GPS[el.dataset.g][0]);break;
   case "prev":if(t.i>0){t.i--;noterEtape(t)}render();break;
   case "next":if(t.i<seq(t).length-1){t.i++;noterEtape(t)}render();break;
   case "goto":t.i=+el.dataset.i;noterEtape(t);render();if(S.mode==="un")scrollTo({top:0,behavior:"smooth"});break;
@@ -127,7 +160,8 @@ document.addEventListener("click",async e=>{
  }
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="pin")$('[data-act="login"]').click();if(e.key==="Enter"&&e.target.id==="ent")$('[data-act="ent"]').click()});
-addEventListener("online",()=>{vider();charger()});
+addEventListener("online",()=>{vider().then(render);charger()});
+addEventListener("offline",render);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.jeton){vider();charger()}});
 setInterval(()=>{if(document.visibilityState==="visible"&&S.jeton&&!CT())charger()},120000);
 render();if(S.jeton)vider().then(charger);else S.charge=true;

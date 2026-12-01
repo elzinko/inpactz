@@ -87,6 +87,12 @@ const erreurs = [];
   await page.selectOption("#td-cam", await page.$eval("#td-cam option:nth-child(2)", (o) => o.value));
   await page.selectOption("#td-eq0", await page.$eval("#td-eq0 option:nth-child(2)", (o) => o.value));
   await page.waitForTimeout(500); await shot("05-tournee-editeur");
+  // Feuille de route imprimable.
+  await page.evaluate(() => { window.print = () => {}; });
+  await clic('[data-act="printTour"]');
+  const lignes = await page.$$eval("#impression tbody tr", (xs) => xs.length);
+  if (lignes !== 5) erreurs.push("feuille de route : " + lignes + " lignes au lieu de 5");
+  await page.emulateMedia({ media: "print" }); await page.screenshot({ path: `${SORTIE}/05c-feuille-route.png`, fullPage: true }); await page.emulateMedia({ media: "screen" });
   const info = await page.evaluate(() => ({ ord: S.td.ord, routier: (S.td.trace || []).filter((l) => l.route).length, legs: (S.td.trace || []).length, alerte: S.td.alerte || "" }));
   console.log("Tournée :", JSON.stringify(info));
   // Ordre à la main : descendre le 1er arrêt, vérifier, puis le remonter (l'ordre manuel est gardé à l'enregistrement).
@@ -101,6 +107,15 @@ const erreurs = [];
   await page.waitForSelector("text=Tournée envoyée", { timeout: 60000 });
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await page.waitForTimeout(400); await shot("06-planning-jour");
+  await clic('[data-act="printDay"]');
+  if ((await page.$$eval("#impression .feuille", (xs) => xs.length)) !== 1) erreurs.push("feuilles du jour absentes");
+  // Copier la journée à J+7 (tournées à renvoyer), puis revenir au jour.
+  await clic('[data-act="copyDay"]'); await clic('[data-act="copyDayGo"]');
+  await page.waitForSelector("text=copiée", { timeout: 10000 });
+  const copie = await page.evaluate((a) => TOURS.filter((t) => t.date === addDays(a, 7) && !t.envoyee).length, auj);
+  if (copie !== 1) erreurs.push("copie de la journée : " + copie);
+  await shot("06b-journee-copiee");
+  await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("text=Code entreprise"); await page.waitForTimeout(300); await shot("07-compte");
   // RGPD : export Excel et JSON.
   for (const [act, ext] of [["exportXlsx", ".xlsx"], ["exportJson", ".json"]]) {
@@ -125,17 +140,44 @@ const erreurs = [];
   await tel.screenshot({ path: `${SORTIE}/10-chauffeur-connexion.png` });
   await tel.click('[data-act="login"]');
   await tel.waitForSelector(".tc"); await tel.screenshot({ path: `${SORTIE}/11-chauffeur-tournees.png` });
-  await tel.click(".tc"); await tel.waitForSelector(".stepcard"); await tel.waitForTimeout(600);
+  await tel.click('[data-act="gps"][data-g="waze"]');
+  await tel.click(".tc"); await tel.waitForSelector(".stepcard");
+  if (!(await tel.$('.stepcard a[href^="https://waze.com/ul?ll="]'))) erreurs.push("lien Waze absent");
+  if (!(await tel.$('.stepcard a[href^="sms:0600000002?&body="]'))) erreurs.push("lien SMS absent"); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/12-chauffeur-etape.png` });
-  await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
+  // Hors connexion : le marquage est gardé et signalé, puis envoyé au retour du réseau.
+  await ctx.setOffline(true);
+  await tel.click('.dock [data-v="ok"]'); await tel.waitForSelector(".horsligne");
+  await tel.screenshot({ path: `${SORTIE}/12b-chauffeur-hors-ligne.png` });
+  await ctx.setOffline(false);
+  await tel.waitForSelector(".horsligne", { state: "detached", timeout: 15000 }).catch(() => erreurs.push("bandeau hors connexion resté affiché"));
+  await tel.waitForTimeout(400);
+  await tel.click('.dock [data-v="ko"]'); await tel.waitForTimeout(400);
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
+  if (!(await tel.$('a[href*="google.com/maps/dir/"][href*="waypoints="]'))) erreurs.push("suite du trajet Google Maps absente");
   await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
   await tel.keyboard.press("Escape"); await tel.waitForTimeout(1200);
   // Retour au bureau : l'avancement remonte.
   await page.reload(); await page.waitForSelector(".pday");
   await clic('.side [data-nav="tournees"]'); await page.waitForSelector("text=En cours");
   await shot("08-tournees-en-cours");
+  await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});
+  await page.waitForSelector("text=pas fait", { timeout: 5000 }).catch(() => erreurs.push("arrêt pas fait non signalé au planning"));
+  await shot("08b-planning-pas-fait");
+  await clic(".tcard"); await clic('[data-act="koTour"]');
+  await page.waitForFunction(() => S.td && !S.td.id && S.td.sel.size === 1 && !S.td.calc && (S.td.ord || []).length === 1, null, { timeout: 30000 })
+    .catch(() => erreurs.push("tournée des pas faits non préparée"));
+  await shot("08c-tournee-pas-faits");
+  await clic('.side [data-nav="fiches"]'); await clic('[data-sort="passe"]'); await clic('[data-sort="passe"]');
+  const premier = await page.$eval("tbody tr td:nth-child(9)", (e) => e.textContent.replace("Dernier passage : ", ""));
+  if (/Jamais/.test(premier)) erreurs.push("dernier passage non trié : " + premier);
+  await shot("08d-fiches-dernier-passage");
+  // Fin de tournée côté chauffeur : bilan et retour au dépôt.
+  await tel.click('[data-act="mode"][data-m="un"]');
+  for (let k = 0; k < 6 && !(await tel.$(".bilan")); k++) { await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(250); }
+  if (!(await tel.$(".bilan a[href*='waze.com']"))) erreurs.push("bilan de fin de tournée absent");
+  await tel.screenshot({ path: `${SORTIE}/15-chauffeur-bilan.png` });
   // Vitrine et connexion
   const v = await ctx.newPage(); v.on("pageerror", (e) => erreurs.push("vitrine " + e.message));
   await v.goto("http://localhost:8765/"); await v.screenshot({ path: `${SORTIE}/20-vitrine.png`, fullPage: true });

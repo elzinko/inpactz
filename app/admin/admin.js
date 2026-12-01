@@ -22,11 +22,15 @@ const sortTh=(k,l,cls="")=>`<th class="${cls}" ${S.sort.k===k?`aria-sort="${S.so
 
 /* ---------- fiches ---------- */
 function ficheRows(){
- const q=S.q.trim().toLowerCase();
+ const q=S.q.trim().toLowerCase();calculerPassages();
  let r=F.filter(f=>(!q||[f.nom,f.prenom,f.tel,f.email,f.adr,f.ville,f.cp,f.infos,f.notes].join(" ").toLowerCase().includes(q))
   &&(!S.ville||f.ville===S.ville)
   &&(!S.tf||(S.tf==="sans"?!toursOf(f.id).some(upcoming):toursOf(f.id).some(upcoming))));
- const k=S.sort.k;r.sort((a,b)=>String(a[k]).localeCompare(String(b[k]),"fr")*S.sort.d);return r}
+ const k=S.sort.k,val=f=>k==="passe"?dernierPassage(f.id):f[k];r.sort((a,b)=>String(val(a)).localeCompare(String(val(b)),"fr")*S.sort.d);return r}
+/* Date du dernier passage fait chez un client (« » s'il n'a jamais été desservi), recalculée à chaque affichage des fiches. */
+let PASSAGES=new Map();
+function calculerPassages(){PASSAGES=new Map();TOURS.forEach(t=>{if(!t.date)return;for(const [k,v] of Object.entries(t.st))if(v==="ok"&&t.date>(PASSAGES.get(k)||""))PASSAGES.set(k,t.date)})}
+const dernierPassage=id=>PASSAGES.get(id)||"";
 function fiches(){
  const rows=ficheRows(),villes=[...new Set(F.map(f=>f.ville))].sort();
  const allSel=rows.length&&rows.every(f=>S.sel.has(f.id)),nf=[S.ville,S.tf].filter(Boolean).length;
@@ -39,10 +43,10 @@ function fiches(){
   <div class="between"><button class="btn ghost sm" data-act="fclear" ${nf?"":"disabled"}>Tout effacer</button><button class="btn pri sm" data-act="tfilt">Voir ${rows.length} fiche${rows.length>1?"s":""}</button></div></div>`:""}</div>
  </div>
  ${S.sel.size?`<div class="bulk"><b>${S.sel.size} sélectionnée${S.sel.size>1?"s":""}</b><select id="bulkTour"><option value="">Ajouter à une tournée…</option>${TOURS.filter(upcoming).map(t=>`<option value="${t.id}">${esc(tName(t))} · ${fdate(t.date)}</option>`).join("")}<option value="new">Nouvelle tournée avec ces fiches</option></select><button class="btn sm danger" data-act="bulkDel">${I.trash}Supprimer</button><button class="btn sm ghost" data-act="clearSel">Annuler</button></div>`:""}
- ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th><input type="checkbox" data-act="selAll" ${allSel?"checked":""} aria-label="Tout sélectionner"></th>${sortTh("nom","Nom")}${sortTh("prenom","Prénom")}${sortTh("tel","Téléphone")}${sortTh("email","E-mail","hm")}${sortTh("adr","Adresse")}${sortTh("ville","Commune")}<th>Tournées</th>${sortTh("cree","Créée","hm")}</tr></thead>
+ ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th><input type="checkbox" data-act="selAll" ${allSel?"checked":""} aria-label="Tout sélectionner"></th>${sortTh("nom","Nom")}${sortTh("prenom","Prénom")}${sortTh("tel","Téléphone")}${sortTh("email","E-mail","hm")}${sortTh("adr","Adresse")}${sortTh("ville","Commune")}<th>Tournées</th>${sortTh("passe","Dernier passage")}${sortTh("cree","Créée","hm hl")}</tr></thead>
  <tbody>${rows.map(f=>{const ts=toursOf(f.id).filter(upcoming);return `<tr data-row="${f.id}" class="${S.sel.has(f.id)?"sel":""}"><td class="ck"><input type="checkbox" data-ck="${f.id}" ${S.sel.has(f.id)?"checked":""} aria-label="Sélectionner"></td>
   <td class="lead1 nw"><b>${esc(f.nom.toUpperCase())}</b><span class="mo"> ${esc(f.prenom)}</span></td><td class="hm">${esc(f.prenom)}</td><td class="mono nw">${esc(f.tel)}</td><td class="hm">${esc(f.email)||'<span class="muted">—</span>'}</td><td>${esc(f.adr)}</td><td>${esc(f.cp)} ${esc(f.ville)}</td>
-  <td><span class="chips">${ts.length?ts.map(t=>`<span class="chip">${esc(tName(t))}</span>`).join(""):'<span class="chip">Aucune</span>'}</span></td><td class="hm mono small nw">${new Date(f.cree).toLocaleDateString("fr-FR")}</td></tr>`}).join("")}</tbody></table></div>
+  <td><span class="chips">${ts.length?ts.map(t=>`<span class="chip">${esc(tName(t))}</span>`).join(""):'<span class="chip">Aucune</span>'}</span></td><td class="mono small nw"><span class="mo">Dernier passage : </span>${(p=>p?fdate(p):'<span class="muted">Jamais</span>')(dernierPassage(f.id))}</td><td class="hm hl mono small nw">${new Date(f.cree).toLocaleDateString("fr-FR")}</td></tr>`}).join("")}</tbody></table></div>
  <span class="foot-count">${rows.length} fiche${rows.length>1?"s":""} affichée${rows.length>1?"s":""}${rows.length<F.length?` sur ${F.length}`:""}</span>`:`<div class="empty">Aucune fiche ne correspond à la recherche.</div>`}`}
 
 /* ---------- panneau fiche ---------- */
@@ -104,12 +108,12 @@ function planning(){
   <div class="days">${[0,1,2,3,4,5,6].map(n=>{const x=addDays(S.pstart,n),dt=new Date(x+"T12:00:00"),c=TOURS.filter(t=>t.date===x).length;
    return `<button class="dcell ${x===d?"on":""} ${x===TODAY?"today":""}" data-act="pday" data-d="${x}"><span class="wd">${dt.toLocaleDateString("fr-FR",{weekday:"short"}).replace(".","")}</span><b>${dt.getDate()}</b><span class="mo2">${dt.toLocaleDateString("fr-FR",{month:"short"}).replace(".","")}</span><span class="dots">${c?Array(Math.min(c,4)).fill('<i></i>').join(""):""}</span></button>`}).join("")}</div>
   <button class="btn ghost sar" data-act="pwk" data-n="7" aria-label="Semaine suivante">${I.next}</button></div></div>
- ${ts.length?`<div class="stats"><div class="stat"><b>${ts.length}</b><span>Tournées</span></div><div class="stat"><b>${ts.reduce((a,t)=>a+t.ids.length,0)}</b><span>Clients</span></div><div class="stat"><b>${nb(ts.reduce((a,t)=>a+km(seq(t)),0))}</b><span>km</span></div><div class="stat"><b>${people.size}</b><span>Personnes</span></div></div>
+ ${ts.length?`<div class="between" style="align-items:flex-end;flex-wrap:wrap;gap:10px"><div class="stats"><div class="stat"><b>${ts.length}</b><span>Tournées</span></div><div class="stat"><b>${ts.reduce((a,t)=>a+t.ids.length,0)}</b><span>Clients</span></div><div class="stat"><b>${nb(ts.reduce((a,t)=>a+km(seq(t)),0))}</b><span>km</span></div><div class="stat"><b>${people.size}</b><span>Personnes</span></div></div><span class="row" style="gap:8px">${S.copie?`<label class="dep small">Copier vers le<input type="date" id="copy-to" value="${addDays(d,7)}"></label><button class="btn sm pri" data-act="copyDayGo">Copier</button><button class="btn sm ghost" data-act="copyDay">Annuler</button>`:`<button class="btn sm" data-act="copyDay">${I.copy}Copier la journée</button><button class="btn sm" data-act="printDay">${I.doc}Imprimer les feuilles de route</button>`}</span></div>
  <div class="pgrid">${ts.map(t=>{const [l,c]=statut(t);return `<button class="fitem tcard" data-tour="${t.id}"><span class="between" style="color:var(--ink)"><b>${esc(tName(t))}</b><span class="chip ${c}">${l}</span></span>
   <span class="crew">${I.truck}<b>${esc(CAMn(t.cam))}</b>${t.cam?`<span>${esc(CAM.find(c=>c.id===t.cam).desc)}</span>`:""}</span>
   <span class="crew">${I.users}<span><b>${esc(CHn(t.ch))}</b>${t.eq&&t.eq.length?" + "+t.eq.map(PN).map(esc).join(", "):' <span class="chip warn">sans équipier</span>'}</span></span>
   <span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km · ${fdur(duree(seq(t)))}${t.dech?" · "+esc(D(t.dech).nom.replace("Déchetterie de ","Déch. ")):""}</span>
-  ${t.prog&&!partie(t)?`<span class="crew" style="color:var(--warn)">${I.clock}Envoi programmé : ${PROG[t.prog].toLowerCase()}</span>`:""}${partie(t)?progBar(t):""}</button>`}).join("")}
+  ${t.prog&&!partie(t)?`<span class="crew" style="color:var(--warn)">${I.clock}Envoi programmé : ${PROG[t.prog].toLowerCase()}</span>`:""}${partie(t)?progBar(t):""}${(n=>n?`<span class="crew" style="color:var(--bad)">${I.x}${n} arrêt${n>1?"s":""} pas fait${n>1?"s":""} : ${seq(t).filter(id=>t.st[id]==="ko").map(id=>G(id)).filter(Boolean).map(g=>esc(g.isDech?g.nom:fullName(g))).join(", ")}</span>`:"")(Object.values(t.st).filter(v=>v==="ko").length)}</button>`}).join("")}
   <button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button></div>
  ${unp.length&&!past?`<div class="card"><div class="between"><h3>À planifier</h3><span class="chip">${unp.length}</span></div><p class="small muted">Tournées prêtes, sans date. Ajoutez-les à ce jour.</p>
   <ul class="unp">${unp.map(t=>`<li><button class="go" data-tour="${t.id}"><b>${esc(tName(t))}</b><span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km${t.cam?" · "+esc(CAMn(t.cam)):""}${t.ch?" · "+esc(CHn(t.ch)):""}</span></button><button class="btn sm" data-act="planOn" data-id="${t.id}">${I.plus}${fdate(d)}</button></li>`).join("")}</ul></div>`:""}
@@ -160,11 +164,30 @@ function tedit(){
   ${sel.length?`<div class="card"><div class="stats"><div class="stat"><b>${sel.length}</b><span>Clients</span></div><div class="stat"><b>${nb(km(full))}</b><span>km</span></div><div class="stat"><b>${fdur(duree(full))}</b><span>Durée estimée</span></div>${old&&partie(old)?`<div class="stat"><b>${Object.keys(old.st).length}/${old.ids.length}</b><span>Traités</span></div>`:""}</div>
    <div class="map" style="height:300px">${mapSVG(full,{h:300,st:old?old.st:null})}</div>
    ${d.calc?`<span class="vis">${I.clock}${esc(d.calc)}</span>`:""}${d.alerte?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(d.alerte)}</span>`:""}${aPos(DEPOT)?"":`<p class="note">Réglez l'adresse du dépôt dans <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-nav="compte">Compte</button> pour calculer l'ordre de passage.</p>`}
+   <label class="dep small">${I.clock}Départ du dépôt à <input type="time" id="td-dep" value="${heureDepart()}" step="300"><span class="muted">Retour vers ${fh(horaires(full).fin)}</span></label>
    <div class="between"><span class="small muted">${d.manuel?"Ordre choisi à la main.":"Ordre calculé automatiquement. Les flèches permettent de le changer."}</span>${d.manuel?`<button class="btn sm" data-act="autoOrd">Recalculer le meilleur ordre</button>`:""}</div>
-   <ol class="steps">${full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li><span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join("")}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
+   <ol class="steps">${(hr=>full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li><span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span><span class="eta">vers ${fh(hr.arr[j])}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join(""))(horaires(full))}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
  </div></div>
- <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button><button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>`:""}<span class="grow"></span>
-  <button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
+ <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button><button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>${(n=>n?`<button class="btn ghost" data-act="koTour">${I.route}Nouvelle tournée avec ${n>1?`les ${n} pas faits`:"le pas fait"}</button>`:"")(old.ids.filter(id=>old.st[id]==="ko").length)}`:""}<span class="grow"></span>
+  ${sel.length?`<button class="btn ghost" data-act="printTour">${I.doc}Imprimer</button>`:""}<button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
+
+/* Feuille de route imprimable (ou PDF) : l'ordre de passage avec adresses, téléphones, consignes et cases à cocher.
+   Les notes internes ne sont pas imprimées : la feuille part dans le camion. */
+function feuilleRoute(t){
+ const full=seq(t),hr=horaires(full),eq=[t.ch?CHn(t.ch):"",...(t.eq||[]).map(PN)].filter(Boolean);
+ const ligne=(id,j)=>{const g=G(id);return `<tr><td class="n">${g.isDech?"Dé":j+1}</td><td><b>${esc(g.isDech?g.nom:fullName(g))}</b><br>${esc(g.adr)}<br>${esc(g.cp)} ${esc(g.ville)}</td><td class="nw">${esc(g.tel||"")}</td><td>${esc(g.infos||"")}</td><td class="nw">${fh(hr.arr[j])}</td><td class="nw">☐ Fait<br>☐ Pas fait</td></tr>`};
+ return `<section class="feuille"><h1>Feuille de route · ${esc(t.date?fdate(t.date):"tournée non planifiée")}</h1>
+ <p>${esc(COMPTE?.entreprise?.nom||"")}${t.cam?` · Camion <b>${esc(CAMn(t.cam))}</b>`:""}${eq.length?` · Équipe <b>${eq.map(esc).join(", ")}</b>`:""}</p>
+ <p>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(full))} km · ${fdur(duree(full))} estimées · départ ${fh(hr.dep)}, retour vers ${fh(hr.fin)}</p>
+ <p>Départ et retour : ${esc(DEPOT.adr||"dépôt")}</p>
+ <table><thead><tr><th>N°</th><th>Client et adresse</th><th>Téléphone</th><th>Consignes</th><th>Vers</th><th>Résultat</th></tr></thead><tbody>${full.map(ligne).join("")}</tbody></table>
+ <p class="sig">Heure de départ réelle : ........ &nbsp; Heure de retour : ........ &nbsp; Km compteur : ........ / ........</p>
+ <p class="sig">Observations :</p></section>`}
+/* Tournée en cours d'édition, avec l'ordre affiché (même non enregistrée). */
+function tdTournee(){const d=S.td,sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);return{date:d.date,ch:d.ch,cam:d.cam,eq:d.eq,dech:sel.length?d.dech:"",ids:ordreCourant(d,sel)}}
+function imprimer(html){let el=$("#impression");if(!el){el=document.createElement("div");el.id="impression";document.body.appendChild(el)}
+ el.innerHTML=html;window.print()}
+addEventListener("afterprint",()=>{const el=$("#impression");if(el)el.innerHTML=""});
 
 /* ---------- chauffeurs ---------- */
 function chauffeurs(){
@@ -299,7 +322,7 @@ function readTd(){const d=S.td;d.date=$("#td-date").value;d.ch=$("#td-ch").value
 function openTourEditor(t){S.td=t?{id:t.id,nom:t.nom,cam:t.cam||"",date:t.date,ch:t.ch,eq:[...(t.eq||[])],dech:t.dech||"",dechAuto:false,sel:new Set(t.ids),ord:[...t.ids],trace:t.trace,cle:t.ids.slice().sort().join()+"|"+(t.dech||"")}
  :{id:null,nom:"",cam:"",date:S.view==="planning"?S.pday:"",ch:CH[0]?.id||"",eq:[],dech:"",dechAuto:true,sel:new Set(),ord:[]};S.back=S.view==="planning"?"planning":"tournees";S.tpq="";S.view="tedit"}
 const lectureSeule=()=>{if(COMPTE.acces)return false;toast("Abonnement requis pour modifier les données.",3500);return true};
-const ECRIT=new Set(["bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour"]);
+const ECRIT=new Set(["bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour","copyDay","copyDayGo","koTour"]);
 let confirmer="";const deuxFois=(k,msg)=>{if(confirmer===k){confirmer="";return true}confirmer=k;toast(msg,3500);setTimeout(()=>{if(confirmer===k)confirmer=""},3500);return false};
 document.addEventListener("click",async e=>{
  const nv=e.target.closest("[data-nav]");if(nv){go(()=>{S.view=nv.dataset.nav;S.back=null;S.tfo=false;S.panel=null;if(S.view==="import")S.imp=null});return}
@@ -334,6 +357,8 @@ document.addEventListener("click",async e=>{
     const o={...f};delete o._photo;delete o._texte;delete o._src;await sauver("fiches",o);if(ex)Object.assign(ex,o);else F.unshift(o);
     toast(aPos(o)?"Fiche enregistrée":"Fiche enregistrée, adresse introuvable : vérifiez-la",3500);suivanteLue()});break}
   case "newTour":go(()=>openTourEditor(null));break;
+  case "koTour":{const t=T(S.td.id),ko=t.ids.filter(id=>t.st[id]==="ko"&&G(id));if(!ko.length)return;
+   go(()=>{openTourEditor(null);S.td.sel=new Set(ko);S.td.dech=proposeDech(ko);S.back="tournees"});recalculer();toast("Tournée à compléter puis à planifier");break}
   case "saveTour":{readTd();const d=S.td;if(el.dataset.s==="1"&&!(d.date&&d.cam&&d.ch)){toast("Il faut un jour, un camion et un chauffeur pour envoyer.");return}
    const sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);let ids=ordreCourant(d,sel);const cle=sel.slice().sort().join()+"|"+d.dech+(d.manuel?"|"+ids.join():"");
    await enr(async()=>{let trace=d.trace||[];
@@ -347,6 +372,13 @@ document.addEventListener("click",async e=>{
     toast(n.envoyee?`Tournée envoyée à ${CHn(n.ch)}`:"Tournée enregistrée")});scrollTo({top:0});break}
   case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
    await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
+  case "copyDay":S.copie=!S.copie;render();break;
+  case "copyDayGo":{const cible=$("#copy-to").value,ts=dayTours(S.pday);if(!cible||cible===S.pday){toast("Choisissez un autre jour.");return}
+   const copies=ts.map(t=>({...t,id:uid(),date:cible,envoyee:false,prog:"",st:{},i:0,eq:[...(t.eq||[])],ids:[...t.ids],trace:t.trace||[]}));
+   const ok=await enr(async()=>{await sauverPlusieurs("tournees",copies);TOURS.push(...copies)},`${copies.length} tournée${copies.length>1?"s":""} copiée${copies.length>1?"s":""} le ${fdate(cible)}, à envoyer`);
+   if(ok){S.copie=false;S.pday=cible;S.pstart=monday(cible);render()}break}
+  case "printDay":{const ts=dayTours(S.pday).filter(t=>t.ids.length);if(!ts.length)return;imprimer(ts.map(feuilleRoute).join(""));Suivi.evenement("feuille_route",{tournees:ts.length});break}
+  case "printTour":readTd();imprimer(feuilleRoute(tdTournee()));Suivi.evenement("feuille_route");break;
   case "dupTour":readTd();S.td={...S.td,id:null,nom:"",sel:new Set(S.td.sel),ord:[...(S.td.ord||[])]};render();toast("Copie prête, à enregistrer");break;
   case "newCam":S.form={id:uid(),nom:"",desc:"",immat:""};S.panel="cam";S.confirm=false;render();break;
   case "saveCam":{const c=S.form;["nom","desc","immat"].forEach(k=>c[k]=$("#k-"+k).value.trim());if(!c.nom){toast("Indiquez un nom.");return}
@@ -417,6 +449,7 @@ document.addEventListener("change",async e=>{
  if(id==="tch"){S.tch=v;render()}
  if(id==="tst"){S.tst=v;render()}
  if(id==="tcam"){S.tcam=v;render()}
+ if(id==="td-dep"&&/^\d{2}:\d{2}$/.test(e.target.value)){LSH.set("it-depart",e.target.value);const y=scrollY;render();scrollTo({top:y});return}
  if(id==="td-cam"||id==="td-ch"||id==="td-eq0"||id==="td-eq1"||id==="td-date"){readTd();render()}
  if(id==="td-dech"){readTd();S.td.dechAuto=false;recalculer();render()}
  if(e.target.dataset.col!=null&&S.imp){S.imp.corresp[+e.target.dataset.col]=v;render()}
