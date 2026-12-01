@@ -155,6 +155,7 @@ const erreurs = [];
   await tel.click('.dock [data-v="ko"]'); await tel.waitForTimeout(400);
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
+  if (!(await tel.$('a[href*="google.com/maps/dir/"][href*="waypoints="]'))) erreurs.push("suite du trajet Google Maps absente");
   await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
   await tel.keyboard.press("Escape"); await tel.waitForTimeout(1200);
   // Retour au bureau : l'avancement remonte.

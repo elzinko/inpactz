@@ -66,6 +66,7 @@ function tourView(){
  ${progBar(t,i)}
  <div class="map stick" style="height:260px">${mapSVG(seq(t),{h:260,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <ul class="steps">${seq(t).map((id,j)=>{const g=G(id),s=t.st[id];return `<li class="${j===i?"here":""}"><span class="k ${s==="ok"?"ok":s==="ko"?"bad":j===i?"cur":""}">${j+1}</span><button class="go" data-act="goto" data-i="${j}"><b>${esc(fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}</span></button><span class="qa"><button class="y" aria-label="Fait" aria-pressed="${s==="ok"}" data-act="mark" data-id="${id}" data-v="ok">${I.check}</button><button class="n" aria-label="Pas fait" aria-pressed="${s==="ko"}" data-act="mark" data-id="${id}" data-v="ko">${I.x}</button></span></li>`}).join("")}</ul>
+ ${(u=>u?`<a class="btn full" href="${esc(u.url)}" target="_blank" rel="noopener">${I.nav}Suite du trajet dans Google Maps (${u.n} arrêt${u.n>1?"s":""})</a>`:"")(trajetGoogle(t))}
  <p class="note">Touchez un client pour le repérer sur la carte. « Un par un » ouvre sa fiche. ✓ et ✗ se corrigent à tout moment.</p>`;
  return `${head}${done>=seq(t).length?bilan(t):""}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
@@ -80,6 +81,10 @@ function tourView(){
 /* SMS préparé dans l'appli Messages du téléphone (envoyé par le chauffeur, aucun service payant). */
 const mobile=t=>/^(\+33|0033|0)[67]\d{8}$/.test(String(t||"").replace(/[^\d+]/g,""));
 const lienSMS=f=>`sms:${String(f.tel).replace(/[^\d+]/g,"")}?&body=${encodeURIComponent(`Bonjour, ${S.entNom?`ici l'équipe ${S.entNom}. `:""}Nous arrivons chez vous d'ici 15 minutes environ.`)}`;
+/* Suite du trajet en une fois dans Google Maps : les arrêts restants (9 étapes au plus, limite de Google), puis le dépôt. */
+function trajetGoogle(t){const pos=p=>aPos(p)?p.lat+","+p.lon:"";const reste=seq(t).filter(id=>!t.st[id]).map(G).filter(g=>g&&aPos(g));if(!reste.length)return null;
+ const fin=reste.length>9?reste[9]:aPos(DEPOT)?DEPOT:reste[reste.length-1],etapes=reste.slice(0,9).filter(g=>g!==fin);
+ return{n:Math.min(reste.length,10),url:`https://www.google.com/maps/dir/?api=1&destination=${pos(fin)}${etapes.length?"&waypoints="+encodeURIComponent(etapes.map(pos).join("|")):""}&travelmode=driving`}}
 /* Bilan affiché quand toutes les étapes sont traitées : ce qui reste, et le chemin du retour. */
 function bilan(t){const ko=seq(t).filter(id=>t.st[id]==="ko").map(G).filter(Boolean),ok=seq(t).length-ko.length;
  return `<div class="bilan"><p class="who">Tournée terminée</p>
