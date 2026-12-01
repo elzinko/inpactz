@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Itinerez</title>
+<meta name="theme-color" content="#0f6b4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+:root{
+  --bg:#f3f5f2;--surface:#fff;--ink:#17251f;--muted:#5b6b63;--line:#d5ddd8;
+  --accent:#0f6b4f;--accent-ink:#fff;--signal:#f2a900;--signal-ink:#2a1f00;
+  --warn:#b45309;--warn-bg:#fff4e0;--bad:#b42318;--bad-bg:#fdecea;--ok:#127a4a;--ok-bg:#e5f5ec;
+  --f-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--f-body:"Barlow",system-ui,sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1714;--surface:#16211c;--ink:#e4ece7;--muted:#9aaba2;--line:#2a3a33;
+  --accent:#3fbf8f;--accent-ink:#06140e;--signal:#f5b82e;--signal-ink:#241a00;
+  --warn:#f0a44b;--warn-bg:#33240f;--bad:#f07b6e;--bad-bg:#3a1714;--ok:#5fd39a;--ok-bg:#12301f;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body)}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px;border-bottom:3px solid var(--ink);padding-bottom:10px}
+h1{font:700 2.2rem/1 var(--f-display);margin:0;text-transform:uppercase}
+h1 span{background:var(--signal);color:var(--signal-ink);font-size:.5em;padding:2px 8px;vertical-align:middle;margin-left:6px;letter-spacing:.06em}
+.lead{margin:4px 0 0;color:var(--muted);max-width:62ch}
+h2{font:600 1.35rem var(--f-display);text-transform:uppercase;letter-spacing:.03em;margin:0;display:flex;gap:10px;align-items:center}
+h2 .n{font:500 .8rem var(--f-mono);background:var(--ink);color:var(--bg);width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center}
+section{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grow{flex:1 1 240px;min-width:0}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+input[type=text],input[type=date]{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 10px;width:100%}
+button,.btn{font:600 15px var(--f-body);border-radius:4px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 14px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+button.primary,.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.signal{background:var(--signal);color:var(--signal-ink);border-color:var(--signal)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:4px 8px}
+:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+.status{font:.82rem var(--f-mono);color:var(--muted)}
+.status.err{color:var(--bad)}
+.drop{border:2px dashed var(--line);border-radius:6px;padding:22px 14px;text-align:center;background:var(--bg);display:flex;flex-direction:column;gap:6px;align-items:center}
+.drop.over{border-color:var(--accent);background:var(--ok-bg)}
+.drop strong{font:600 1.25rem var(--f-display);text-transform:uppercase}
+.files{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.files li{position:relative;display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:5px;padding:4px;font-size:.75rem;min-width:0}
+.files li.ko{border-color:var(--bad)}
+.files .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.files .pill{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.files [data-suppr]{position:absolute;top:2px;right:2px;width:28px;height:28px;padding:0;justify-content:center;border-radius:50%;background:#000a;color:#fff;font-size:16px;line-height:1}
+.pill{font:.72rem var(--f-mono);padding:1px 7px;border-radius:999px;white-space:nowrap}
+.p-wait{background:var(--bg);color:var(--muted);border:1px solid var(--line)}.p-run{background:var(--warn-bg);color:var(--warn)}.p-ok{background:var(--ok-bg);color:var(--ok)}.p-bad{background:var(--bad-bg);color:var(--bad)}
+details.txt{width:100%}details.txt pre{white-space:pre-wrap;font:.75rem var(--f-mono);background:var(--bg);padding:8px;max-height:200px;overflow:auto;margin:4px 0 0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{font:600 .82rem var(--f-display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;background:var(--bg);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td input{padding:5px 6px!important;font-size:14px!important}
+tr.off td{opacity:.45}
+.prec{font:.72rem var(--f-mono);padding:1px 6px;border-radius:3px;white-space:nowrap}
+.pr-ok{background:var(--ok-bg);color:var(--ok)}.pr-moy{background:var(--warn-bg);color:var(--warn)}.pr-ko{background:var(--bad-bg);color:var(--bad)}
+.result{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+@media (max-width:860px){.result{grid-template-columns:minmax(0,1fr)}}
+#map{height:420px;border-radius:4px;border:1px solid var(--line);z-index:0}
+.stats{display:flex;flex-wrap:wrap;gap:22px}
+.stat b{display:block;font:700 1.9rem/1 var(--f-display)}
+.stat span{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+ol.route{list-style:none;margin:0;padding:0}
+ol.route li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.k{font:500 .8rem var(--f-mono);background:var(--ink);color:var(--bg);border-radius:50%;width:28px;height:28px;display:grid;place-items:center}
+li.depot .k{background:var(--signal);color:var(--signal-ink);border-radius:3px}
+ol.route small{display:block;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.mk{background:var(--ink);color:#fff;border:2px solid #fff;border-radius:50%;width:26px!important;height:26px!important;display:grid!important;place-items:center;font:500 12px var(--f-mono);box-shadow:0 1px 3px #0006}
+.mk.weak{border-color:#b42318}
+.mk.dep{background:#f2a900;color:#2a1f00;border-radius:4px}
+.depotCard{display:flex;flex-direction:column;border:1px solid var(--line);border-left:4px solid var(--signal);border-radius:4px;padding:8px 12px;background:var(--bg)}
+.depotCard .lbl{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.depotCard small{font:.75rem var(--f-mono);color:var(--muted)}
+.depotCard.vide b{color:var(--warn)}
+dialog#cfg,dialog#veh,dialog#fiche,dialog#mes{border:1px solid var(--line);border-radius:8px;padding:0;background:var(--surface);color:var(--ink);width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog#cfg::backdrop,dialog#veh::backdrop,dialog#fiche::backdrop,dialog#mes::backdrop{background:#0008}
+.cfg{display:flex;flex-direction:column;gap:12px;padding:18px}
+.ac{position:relative}
+.sugg{list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface);max-height:260px;overflow:auto}
+.sugg li{padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;gap:10px;align-items:flex-start}
+.sugg li:last-child{border-bottom:0}
+.sugg li[aria-selected=true],.sugg li:hover{background:var(--ok-bg)}
+.sugg .ic{flex:0 0 auto;width:22px;text-align:center}
+.sugg b{display:block;font-weight:600}
+.sugg small{color:var(--muted)}
+.sugg li.info{cursor:default;color:var(--muted);font-size:.88rem}
+.sugg li.info:hover{background:none}
+details#cfgAvance summary{cursor:pointer;color:var(--muted);font-size:.88rem}
+details#cfgAvance input{margin-top:6px}
+#cfgMap{height:200px;border-radius:4px;border:1px solid var(--line);display:none}
+#cfgMap.on{display:block}
+input[type=number],input[type=url],input[type=tel],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 10px;width:100%}
+.vehGrille{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.vehCarte{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.9rem}
+.vehCarte b{font-weight:600}
+.alerte{background:var(--warn-bg);color:var(--warn);border-radius:4px;padding:8px 10px;font-size:.88rem}
+.alerte:empty{display:none}
+ol.route li .ouvrir{cursor:pointer}
+ol.route li .ouvrir:hover b{text-decoration:underline}
+textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 10px;width:100%;min-height:64px;resize:vertical}
+.ficheInfos{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.92rem;margin:0}
+.ficheInfos dt{color:var(--muted)}
+.ficheInfos dd{margin:0}
+.mesListe{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.mesListe li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.mesListe li > span{flex:1 1 200px;min-width:0}
+.mesListe small{display:block;color:var(--muted)}
+.mesListe .actuelle b::after{content:" · ouverte";color:var(--ok);font-weight:400;font-size:.85em}
+.files .vg{width:100%;aspect-ratio:3/4;padding:0;border-radius:3px;overflow:hidden;background:var(--bg);display:grid;place-items:center;font:600 .8rem var(--f-mono);color:var(--muted);border:1px solid var(--line)}
+.files .vg img{width:100%;height:100%;object-fit:cover}
+dialog#vue{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff}
+dialog#vue[open]{display:flex;flex-direction:column}
+.vueBarre{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px max(10px,env(safe-area-inset-left));background:#111}
+.vueBarre .nm{flex:1 1 120px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;color:#ccc}
+.vueBarre button{padding:7px 11px}
+.vueBarre .status{color:#ccc;min-width:46px;text-align:center}
+#vueImg{flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y pinch-zoom;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:8px}
+#vueTexte{background:#111;color:#ddd;padding:6px 10px;max-height:40dvh;overflow:auto}#vueTexte summary{cursor:pointer;font-size:.9rem}#vueTexte pre{white-space:pre-wrap;font:.75rem var(--f-mono);margin:6px 0 0}
+#vueImg canvas{width:100%;max-width:none;height:auto;background:#fff;flex:0 0 auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Itinerez <span>Outil express</span></h1>
+    <p class="lead">Déposez vos fiches (PDF, photos ou fichier Excel). Tout est lu et calculé sur cet appareil. Seuls la recherche des adresses et l'itinéraire du camion utilisent Internet (Base Adresse Nationale, OpenStreetMap, Valhalla).</p></div>
+    <div class="row"><button id="exemple" class="ghost">Charger un exemple</button><button id="mesOuvrir">📂 Mes tournées</button><button id="reglages" aria-label="Réglages">⚙ Réglages</button></div>
+  </header>
+
+  <section>
+    <h2><span class="n">1</span>Départ et retour du camion</h2>
+    <div class="row">
+      <div class="depotCard grow" id="depotCard">
+        <span class="lbl">Dépôt</span>
+        <b id="depotNom">Pas encore réglé</b>
+        <small id="depotGpsTxt"></small>
+      </div>
+      <button id="depotMod">Modifier</button>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Fiches de rotation</h2>
+    <div class="drop" id="drop">
+      <strong>Déposez les fiches ici</strong>
+      <span class="hint">Plusieurs à la fois : touchez chaque photo pour la cocher, puis validez. Dans le gestionnaire de fichiers, faites un appui long sur le premier fichier pour en cocher plusieurs.</span>
+      <div class="row" style="justify-content:center">
+        <button id="choisirPhotos" class="primary">🖼 Choisir des photos</button>
+        <button id="photo">📷 Prendre une photo</button>
+        <button id="choisir">📄 PDF ou Excel</button>
+      </div>
+      <input type="file" id="fIn" accept="image/*,application/pdf,.xlsx,.xls,.ods,.csv,text/csv" multiple hidden>
+      <input type="file" id="phIn" accept="image/*" multiple hidden>
+      <input type="file" id="pIn" accept="image/*" capture="environment" hidden>
+    </div>
+    <p class="hint">Touchez un fichier pour le voir en grand avec le texte lu. La lecture démarre toute seule. Gardez l'appli ouverte : l'écran reste allumé pendant la lecture. Si le téléphone se met quand même en veille, la lecture reprend dès que vous revenez sur l'appli.</p>
+    <ul class="files" id="files"></ul>
+    <div class="row"><button id="lire" disabled>Relire les fichiers en erreur</button><button id="viderFichiers" hidden>🗑 Retirer tous les fichiers</button><span class="status" id="lireSt"></span></div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Points de collecte</h2>
+    <p class="hint">Vérifiez ce qui a été lu. Corrigez une adresse (elle sera replacée), collez des coordonnées GPS, ou décochez un point.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Faire</th><th>Adresse</th><th>Code postal</th><th>Commune</th><th>Flux</th><th>Bacs</th><th>Remarque</th><th>Position</th><th></th></tr></thead>
+      <tbody id="pts"></tbody>
+    </table></div>
+    <div class="row">
+      <button id="ajout">Ajouter un point</button>
+      <button id="placer">Placer les adresses</button>
+      <button class="ghost" id="vider">Tout effacer</button>
+      <span class="status" id="placerSt"></span>
+    </div>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content:space-between"><h2><span class="n">4</span>Tournée</h2><button class="signal" id="calc">Calculer la tournée</button></div>
+    <div class="vehCarte"><span>🚛 Véhicule :</span><b id="vehResume"></b><button type="button" class="ghost" id="vehMod">Modifier</button></div>
+    <span class="status" id="calcSt"></span>
+    <div class="alerte" id="calcAlerte"></div>
+    <div class="stats" id="stats"></div>
+    <div class="result">
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div id="map"></div>
+        <div class="links" id="liens"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div class="row"><button class="primary" id="xlsx" disabled>Télécharger l'Excel</button><button id="enregistrer" disabled>💾 Enregistrer la tournée</button></div>
+        <p class="hint">Touchez un arrêt pour voir sa fiche : contact, téléphone, accès.</p>
+        <ol class="route" id="route"><li class="hint" style="display:block">Calculez la tournée pour obtenir l'ordre de passage.</li></ol>
+      </div>
+    </div>
+  </section>
+  <p class="hint">Distances et tracé : moteur de routage open source Valhalla (données OpenStreetMap), profil du véhicule (hauteur, largeur ; poids et longueur pour un poids lourd). Sans réseau, distances estimées à vol d'oiseau × 1,3. Ordre de passage calculé sur l'appareil par le solveur open source vrp-pragmatic (Rust/WebAssembly). Lecture : pdf.js, Tesseract. Adresses : Base Adresse Nationale.</p>
+  <p class="hint" id="moteurSt">Chargement du moteur…</p>
+</div>
+
+<dialog id="vue" aria-label="Fichier en plein écran">
+  <div class="vueBarre">
+    <span id="vueNom" class="nm"></span>
+    <button type="button" id="vueMoins" aria-label="Dézoomer">−</button>
+    <span id="vueZoom" class="status">100 %</span>
+    <button type="button" id="vuePlus" aria-label="Zoomer">+</button>
+    <button type="button" id="vuePivot">↻ Pivoter et relire</button>
+    <button type="button" id="vueFermer" class="primary">Fermer</button>
+  </div>
+  <div id="vueImg"></div>
+  <details id="vueTexte"><summary>Texte lu</summary><pre id="vueTxt"></pre></details>
+</dialog>
+
+<dialog id="cfg" aria-labelledby="cfgTitre">
+  <form method="dialog" class="cfg">
+    <h2 id="cfgTitre">Adresse du dépôt</h2>
+    <p class="hint" id="cfgIntro">D'où part le camion, et où revient-il ? Tapez le nom de l'entreprise ou l'adresse, puis choisissez dans la liste.</p>
+    <div class="ac">
+      <input type="text" id="cfgQ" autocomplete="off" placeholder="ex. 12 rue de l'Industrie, Rennes" role="combobox" aria-autocomplete="list" aria-controls="cfgSugg" aria-expanded="false">
+      <ul id="cfgSugg" role="listbox" class="sugg" hidden></ul>
+    </div>
+    <span class="status" id="cfgSt"></span>
+    <div class="row">
+      <button type="button" id="cfgIci">📍 Ma position actuelle</button>
+    </div>
+    <details id="cfgAvance">
+      <summary>Coordonnées GPS ou lien Google Maps</summary>
+      <input type="text" id="cfgGps" placeholder="48.1113, -1.6800 ou https://maps.google.com/…@48.11,-1.68,17z">
+    </details>
+    <div id="cfgMap"></div>
+    <p class="hint" id="cfgChoix"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" class="ghost" id="cfgPlusTard">Plus tard</button>
+      <button type="button" class="primary" id="cfgOk" disabled>Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="veh" aria-labelledby="vehTitre">
+  <form method="dialog" class="cfg">
+    <h2 id="vehTitre">Véhicule</h2>
+    <p class="hint">Le calcul de la tournée et le tracé évitent les rues où ce véhicule ne passe pas : ponts et passages trop bas, rues trop étroites. Pour un poids lourd, aussi les limites de poids et de longueur et les rues interdites aux poids lourds. Ces restrictions viennent d'OpenStreetMap : vérifiez toujours la signalisation.</p>
+    <label class="f">Nom<input type="text" id="vehNom" placeholder="Fourgon 20 m³"></label>
+    <label class="f">Type<select id="vehType"><option value="utilitaire">Utilitaire, 3,5 t ou moins (permis B)</option><option value="poids_lourd">Poids lourd, plus de 3,5 t</option></select></label>
+    <div class="vehGrille">
+      <label class="f">Hauteur (m)<input type="number" id="vehHauteur" min="1" max="5" step="0.01" inputmode="decimal"></label>
+      <label class="f">Largeur (m)<input type="number" id="vehLargeur" min="1" max="3" step="0.01" inputmode="decimal"></label>
+      <label class="f">Longueur (m)<input type="number" id="vehLongueur" min="2" max="25" step="0.1" inputmode="decimal"></label>
+      <label class="f">Poids total (t)<input type="number" id="vehPoids" min="1" max="60" step="0.5" inputmode="decimal"></label>
+      <label class="f">Volume (m³)<input type="number" id="vehVolume" min="1" max="100" step="1" inputmode="decimal"></label>
+    </div>
+    <details id="vehAvance">
+      <summary>Serveur de routage</summary>
+      <p class="hint">Par défaut, le serveur public Valhalla de FOSSGIS (OpenStreetMap, sans clé, usage raisonnable). Vous pourrez mettre ici l'adresse de votre propre serveur Valhalla.</p>
+      <input type="url" id="vehServeur" placeholder="https://valhalla1.openstreetmap.de">
+    </details>
+    <span class="status" id="vehSt"></span>
+    <div class="row" style="justify-content:space-between">
+      <button type="button" class="ghost" id="vehDefaut">Valeurs par défaut</button>
+      <span class="row"><button type="button" class="ghost" id="vehAnnuler">Annuler</button><button type="button" class="primary" id="vehOk">Enregistrer</button></span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fiche" aria-labelledby="ficheTitre">
+  <form method="dialog" class="cfg">
+    <h2 id="ficheTitre">Arrêt</h2>
+    <p class="hint" id="ficheAdresse"></p>
+    <dl class="ficheInfos" id="ficheInfos"></dl>
+    <div class="row">
+      <a class="btn primary" id="ficheAppeler" href="#" hidden>📞 Appeler</a>
+      <a class="btn" id="ficheItin" href="#" target="_blank" rel="noopener">🧭 Itinéraire</a>
+    </div>
+    <label class="f">Contact sur place<input type="text" id="ficheContact" placeholder="ex. Mme Durand, mairie" autocomplete="off"></label>
+    <label class="f">Téléphone<input type="tel" id="ficheTel" placeholder="06 12 34 56 78" autocomplete="off"></label>
+    <label class="f">Accès<textarea id="ficheAcces" placeholder="Digicode, badge, clé, horaires, où se garer…"></textarea></label>
+    <label class="f">Remarques<textarea id="ficheRemarque"></textarea></label>
+    <p class="hint">Le contact, le téléphone et l'accès sont gardés sur ce téléphone et repris automatiquement la prochaine fois que cette adresse revient dans une tournée.</p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" class="ghost" id="ficheFermer">Fermer</button>
+      <button type="button" class="primary" id="ficheOk">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="mes" aria-labelledby="mesTitre">
+  <form method="dialog" class="cfg">
+    <h2 id="mesTitre">Mes tournées</h2>
+    <p class="hint">Les tournées sont enregistrées sur ce téléphone, sans compte. Elles disparaissent si vous effacez les données du navigateur.</p>
+    <div id="mesEnr" class="row">
+      <input type="text" id="mesNom" class="grow" placeholder="Nom de la tournée" autocomplete="off">
+      <button type="button" class="primary" id="mesSauver">💾 Enregistrer</button>
+      <button type="button" class="ghost" id="mesCopie" hidden>Enregistrer comme nouvelle</button>
+    </div>
+    <span class="status" id="mesSt"></span>
+    <ul class="mesListe" id="mesListe"></ul>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="mesFermer">Fermer</button></div>
+  </form>
+</dialog>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="vendor/tesseract/tesseract.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

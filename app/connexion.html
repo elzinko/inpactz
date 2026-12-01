@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Connexion · Itinerez</title>
+<meta name="description" content="Connexion à l'espace bureau Itinerez.">
+<meta name="theme-color" content="#0f6b4f">
+<link rel="icon" href="/icone.svg">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/lib/commun.css">
+<style>
+body{--sp:var(--accent);--sp-ink:var(--accent-ink);display:flex;flex-direction:column;min-height:100%}
+.wrap{width:100%;max-width:440px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 16px 40px;display:flex;flex-direction:column;gap:18px;flex:1}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 1.5rem/1 var(--f-display);text-transform:uppercase}
+.logo img{width:36px;height:36px}
+.seg{display:grid;grid-template-columns:1fr 1fr}
+form{display:flex;flex-direction:column;gap:12px}
+[hidden]{display:none!important}
+.err{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:10px 12px;font-size:.9rem}
+.ok{background:var(--ok-bg);color:var(--ok);border-radius:8px;padding:10px 12px;font-size:.9rem}
+.links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.88rem}
+.links a,.links button{color:var(--muted);background:none;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:underline}
+footer{text-align:center;font-size:.8rem;color:var(--muted);padding:16px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <a class="logo" href="/"><img src="/icone.svg" alt="">Itinerez</a>
+ <div class="card">
+  <div class="seg" role="tablist" id="onglets"><button data-o="connexion" aria-pressed="true">Se connecter</button><button data-o="inscription" aria-pressed="false">Créer un compte</button></div>
+  <div id="msg" role="status"></div>
+  <form id="f-connexion">
+   <label class="f">E-mail<input type="email" id="c-email" autocomplete="email" required></label>
+   <label class="f">Mot de passe<input type="password" id="c-mdp" autocomplete="current-password" required minlength="8"></label>
+   <button class="btn pri full" type="submit">Se connecter</button>
+   <div class="links"><button type="button" data-o="oubli">Mot de passe oublié ?</button><a href="/chauffeur/">Je suis chauffeur</a></div>
+  </form>
+  <form id="f-inscription" hidden>
+   <label class="f">E-mail professionnel<input type="email" id="i-email" autocomplete="email" required></label>
+   <label class="f">Mot de passe (8 caractères minimum)<input type="password" id="i-mdp" autocomplete="new-password" required minlength="8"></label>
+   <label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="i-cgv" required style="flex:none;width:18px;height:18px;margin:2px 0 0"><span>J'accepte les <a href="/cgv.html" target="_blank">conditions générales</a> et la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a>.</span></label>
+   <button class="btn pri full" type="submit">Créer mon compte</button>
+   <p class="small muted" id="essai"></p>
+  </form>
+  <form id="f-oubli" hidden>
+   <p class="small">Indiquez votre e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+   <label class="f">E-mail<input type="email" id="o-email" autocomplete="email" required></label>
+   <button class="btn pri full" type="submit">Envoyer le lien</button>
+   <div class="links"><button type="button" data-o="connexion">Retour à la connexion</button></div>
+  </form>
+  <form id="f-nouveau" hidden>
+   <p class="small">Choisissez votre nouveau mot de passe.</p>
+   <label class="f">Nouveau mot de passe<input type="password" id="n-mdp" autocomplete="new-password" required minlength="8"></label>
+   <button class="btn pri full" type="submit">Enregistrer</button>
+  </form>
+ </div>
+</div>
+<footer><a href="/mentions.html">Mentions légales</a> · <a href="/confidentialite.html">Confidentialité</a> · <a href="/cgv.html">CGV</a> · <a href="#cookies-choix">Cookies</a></footer>
+<script src="/vendor/supabase/supabase.js"></script>
+<script src="/lib/config.js"></script>
+<script src="/lib/suivi.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const sb=CONFIG.supabaseUrl?supabase.createClient(CONFIG.supabaseUrl,CONFIG.supabaseCle):null;
+const q=new URLSearchParams(location.search),suite=(q.get("suite")||"/admin/").startsWith("/")?q.get("suite")||"/admin/":"/admin/";
+$("#essai").textContent=`${CONFIG.essaiJours} jours d'essai gratuit, sans carte bancaire. Ensuite ${CONFIG.prix} par mois, sans engagement.`;
+function msg(t,ok){$("#msg").innerHTML=t?`<p class="${ok?"ok":"err"}">${t.replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]))}</p>`:""}
+function onglet(o){["connexion","inscription","oubli","nouveau"].forEach(k=>$("#f-"+k).hidden=k!==o);
+ document.querySelectorAll("#onglets button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.o===o));$("#onglets").hidden=o==="nouveau";msg("")}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-o]");if(b){e.preventDefault();onglet(b.dataset.o)}});
+const traduire=e=>{const m=e.message||String(e);
+ if(/Invalid login/i.test(m))return"E-mail ou mot de passe incorrect.";if(/not confirmed/i.test(m))return"Confirmez d'abord votre e-mail : le lien vous a été envoyé.";
+ if(/already registered|already exists/i.test(m))return"Un compte existe déjà avec cet e-mail. Connectez-vous.";if(/Password should/i.test(m))return"Mot de passe trop court (8 caractères minimum).";
+ if(/rate limit/i.test(m))return"Trop de tentatives. Réessayez dans quelques minutes.";return m};
+async function envoyer(e,fn){e.preventDefault();if(!sb){msg("Service pas encore configuré.");return}const b=e.target.querySelector("[type=submit]");b.disabled=true;try{await fn()}catch(err){msg(traduire(err))}finally{b.disabled=false}}
+$("#f-connexion").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#c-email").value.trim(),password:$("#c-mdp").value});if(error)throw error;Suivi.evenement("connexion_bureau");location.replace(suite)});
+$("#f-inscription").onsubmit=e=>envoyer(e,async()=>{const {data,error}=await sb.auth.signUp({email:$("#i-email").value.trim(),password:$("#i-mdp").value,options:{emailRedirectTo:location.origin+"/admin/"}});if(error)throw error;Suivi.evenement("inscription");
+ if(data.session)location.replace("/admin/");else{onglet("connexion");$("#c-email").value=$("#i-email").value;msg("Compte créé. Ouvrez le lien reçu par e-mail pour l'activer, puis connectez-vous.",true)}});
+$("#f-oubli").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.resetPasswordForEmail($("#o-email").value.trim(),{redirectTo:location.origin+"/connexion.html"});if(error)throw error;msg("Si un compte existe avec cet e-mail, le lien vient de partir.",true)});
+$("#f-nouveau").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.updateUser({password:$("#n-mdp").value});if(error)throw error;location.replace("/admin/")});
+if(q.get("o")==="inscription")onglet("inscription");
+if(sb){sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")onglet("nouveau")});
+ if(!/type=recovery/.test(location.hash))sb.auth.getSession().then(({data})=>{if(data.session&&!q.get("o"))location.replace(suite)})}
+</script>
+</body>
+</html>

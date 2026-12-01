@@ -1,0 +1,99 @@
+# Itinerez en SaaS
+
+Service web multi-entreprises, sans appli native : un site vitrine, un espace bureau et une appli chauffeur, installables sur le téléphone (PWA).
+
+| Adresse | Rôle |
+|---|---|
+| `/` | Site vitrine, offre à 9,90 € par mois |
+| `/connexion.html` | Connexion, création de compte, mot de passe oublié (bureau) |
+| `/admin/` | Espace bureau : planning, tournées, fiches, import, équipe et camions, déchetteries, compte |
+| `/chauffeur/` | Appli chauffeur : code entreprise, nom, code à 4 chiffres, ses tournées seulement |
+| `/outil.html` | Ancien outil autonome (une tournée, sans compte), gardé tel quel |
+
+## Briques (toutes open source, aucune clé API payante)
+
+| Besoin | Outil |
+|---|---|
+| Comptes, base de données, règles d'accès | [Supabase](https://supabase.com) (Postgres + Auth), clé publique uniquement dans le navigateur |
+| Ordre de passage | moteur Rust `vrp-pragmatic` compilé en WebAssembly (`app/pkg`), sur l'appareil |
+| Distances et tracés routiers | [Valhalla](https://valhalla.github.io/valhalla/) (OpenStreetMap), gabarit du camion |
+| Carte | [Leaflet](https://leafletjs.com) + fond OpenStreetMap |
+| Adresses → GPS | Base Adresse Nationale |
+| Photos et PDF | Tesseract.js et pdf.js, sur l'appareil |
+| Excel | SheetJS (`xlsx`) |
+
+Fin de tournée à la déchetterie : le solveur résout un circuit fermé dont le coût du retour au dépôt depuis un client passe par la déchetterie, ce qui donne le meilleur trajet dépôt → clients → déchetterie → dépôt (`app/lib/optimise.js`).
+
+## Sécurité
+
+- Chaque table porte `entreprise_id`. Les règles RLS ne laissent un administrateur lire que son entreprise, et écrire seulement si l'accès est actif (essai, abonnement ou accès offert).
+- Les chauffeurs n'ont pas de compte Supabase. Ils passent par les fonctions `chauffeur_*` (jeton de session haché en base, blocage 15 min après 5 codes faux), qui ne renvoient ni les notes internes ni les e-mails des clients.
+- L'abonnement n'est modifiable que par le serveur (fonction `activer_abonnement`, clé service).
+
+## Mise en route
+
+1. Appliquer `supabase/migrations/*.sql` dans l'ordre.
+2. Dans Supabase, Authentication → URL Configuration : *Site URL* = l'adresse du site (ex. `https://inpactz.vercel.app`), et ajouter `https://inpactz.vercel.app/**` aux *Redirect URLs* (liens de confirmation et de mot de passe oublié).
+3. Renseigner `supabaseUrl` et `supabaseCle` (clé *publishable* ou *anon*) dans `app/lib/config.js`.
+4. Déployer `app/` (Vercel : `scripts/deploy-vercel.sh --prod`).
+
+Offrir l'accès à un client (sans abonnement) : rien dans le dépôt, tout se fait en base avec la clé service ou le SQL Editor.
+
+```sql
+-- 1. L'entreprise, son accès offert et ses camions.
+with e as (insert into entreprises (nom, code, depot_adresse) values ('Nom du client', 'CODE-CLIENT', 'Adresse du dépôt') returning id),
+     a as (insert into abonnements (entreprise_id, offre, statut) select id, 'offert', 'actif' from e)
+insert into camions (entreprise_id, nom) select id, n from e, unnest(array['Camion 1', 'Camion 2']) n;
+-- 2. Un code d'accès à usage unique pour le responsable, à lui transmettre à part.
+insert into codes_acces (code, entreprise_id, role, expire_le)
+select 'CODE-ALEATOIRE', id, 'proprietaire', now() + interval '60 days' from entreprises where code = 'CODE-CLIENT';
+```
+
+Le responsable crée son compte puis choisit « J'ai un code d'accès ». La position du dépôt se corrige dans l'onglet Compte.
+
+## Paiement : Stripe
+
+Choix de Thomas : Stripe Billing (carte et prélèvement SEPA). L'appli ne dépend pas de Stripe pour autant : `app/lib/facturation.js` ouvre une page de paiement hébergée en y passant l'identifiant de l'entreprise, avec des adaptateurs Stripe, Paddle, Polar ou générique. Tant que `CONFIG.paiement.lienAbonnement` est vide, le bouton « S'abonner » affiche que le paiement en ligne arrive bientôt.
+
+Pour l'activer :
+1. Dans Stripe : produit « Itinerez », prix récurrent 9,90 € par mois, puis un **Payment Link** pour ce prix (moyens de paiement : carte, prélèvement SEPA). Activer le **portail client**.
+2. Dans `app/lib/config.js` : `paiement.lienAbonnement` = l'adresse du Payment Link, `paiement.lienGestion` = l'adresse de connexion au portail client.
+3. Déployer le webhook `supabase/functions/stripe-webhook` (secrets `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`), et l'ajouter dans Stripe avec les événements `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+4. Déployer la fonction `supabase/functions/compte` (`--no-verify-jwt`, même secret `STRIPE_SECRET_KEY`). Dans le portail client Stripe, autoriser la résiliation « à la fin de la période » et l'historique des factures.
+
+Le Payment Link reçoit `client_reference_id` = l'entreprise ; le webhook le recopie dans les métadonnées de l'abonnement Stripe puis appelle `activer_abonnement` (clé service). Abonnement actif → accès ouvert ; impayé → données en lecture seule ; résilié → accès jusqu'à la fin de la période payée.
+
+## Résiliation
+
+Onglet **Compte** de l'espace bureau, sans passer par un e-mail ni un formulaire :
+- **Résilier l'abonnement** (deux touches) : la fonction `compte` passe l'abonnement Stripe en `cancel_at_period_end`. L'accès reste complet jusqu'à la fin du mois payé, puis passe en lecture seule.
+- **Reprendre l'abonnement** tant que la période n'est pas finie.
+- **Paiement et factures** : portail client Stripe ouvert directement sur le bon client (pas de lien générique).
+- Si la fonction n'est pas déployée, le bouton retombe sur `CONFIG.paiement.lienGestion`.
+
+## RGPD
+
+- **Rôles** : responsable de traitement pour les comptes, l'abonnement et la mesure d'audience ; **sous-traitant** pour les fiches clients, chauffeurs et équipiers (clause article 28 dans `cgv.html#sous-traitance`).
+- **Droits dans l'appli** (onglet Compte) : export complet Excel et JSON (accès, portabilité), suppression de l'entreprise par le propriétaire (arrête l'abonnement Stripe tout de suite, efface toutes les données en cascade puis le compte), suppression de son propre compte par un administrateur, choix des cookies.
+- **Limite de chauffeurs** (`0006_limite_chauffeurs.sql`) : 5 chauffeurs au plus par entreprise (`limite_chauffeurs()`, déclencheur `chauffeur_limite`) ; au-delà, seuls les 5 premiers créés peuvent se connecter (`chauffeur_actif()`). Pas de formule gratuite : essai de 14 jours puis abonnement (accès offert possible).
+- **Conservation** (`0004_rgpd.sql`, `purger_donnees()` chaque nuit par pg_cron) : entreprise sans accès depuis 6 mois effacée (jamais un accès offert), compte orphelin inactif depuis 6 mois effacé, sessions chauffeur et invitations expirées effacées. Les factures restent chez Stripe (10 ans).
+- **Minimisation** : notes internes et e-mails des clients jamais envoyés aux chauffeurs ; seules les positions partent vers le routage ; documents lus dans le navigateur.
+- **Sans tiers inutile** : polices auto-hébergées (`app/vendor/fonts`), plus d'appel à Google Fonts.
+- **Pages** : `confidentialite.html` (finalités, bases légales, sous-traitants et lieux, durées, cookies, droits), `cgv.html` (résiliation, fin d'accès, sous-traitance), `mentions.html`.
+- Reste à remplir par l'éditeur : raison sociale, SIREN, adresse, e-mail de contact (champs surlignés).
+
+## Suivi (PostHog)
+
+- Projet PostHog existant (organisation Muti, serveurs UE) ; les événements portent `app = itinerez` et `espace = site | bureau | chauffeur` pour les séparer. Clé publique dans `CONFIG.posthog`.
+- `app/lib/suivi.js` : **rien n'est chargé avant l'accord** (bandeau Accepter / Refuser, choix gardé 6 mois, lien « Cookies » pour changer d'avis ; refuser efface les traces `ph_`).
+- Réglages : aucun texte de page ni attribut capturé (`mask_all_text`, `mask_all_element_attributes`), pas d'enregistrement de session, URL sans paramètres ni ancre (les liens de connexion y portent des jetons), identifiant technique Supabase au lieu de l'e-mail, IP anonymisées côté projet, erreurs JavaScript capturées.
+- Événements métier : `inscription`, `connexion_bureau`, `entreprise_creee`, `import_documents`, `import_excel`, `tournee_enregistree`, `tournee_envoyee`, `abonnement_clic`, `abonnement_resilie`, `abonnement_repris`, `donnees_exportees`, `entreprise_supprimee`, `chauffeur_connexion`, `arret_marque`.
+
+## Tests
+
+```bash
+node tests/test_optimise.mjs          # ordre de passage, fin à la déchetterie
+node tests/test_lecture.cjs           # lecture des fiches et import Excel
+tests/sql/run.sh                      # migrations, règles d'accès et purge RGPD sur un Postgres local
+node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur, export, suppression, bandeau cookies (Chromium, base simulée)
+```
