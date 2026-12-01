@@ -82,8 +82,12 @@ $("#f-inscription").onsubmit=e=>envoyer(e,async()=>{const {data,error}=await sb.
 $("#f-oubli").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.resetPasswordForEmail($("#o-email").value.trim(),{redirectTo:location.origin+"/connexion.html"});if(error)throw error;msg("Si un compte existe avec cet e-mail, le lien vient de partir.",true)});
 $("#f-nouveau").onsubmit=e=>envoyer(e,async()=>{const {error}=await sb.auth.updateUser({password:$("#n-mdp").value});if(error)throw error;location.replace("/admin/")});
 if(q.get("o")==="inscription")onglet("inscription");
+// Lien reçu par e-mail : récupération du mot de passe, ou lien expiré / déjà utilisé.
+const H=new URLSearchParams(location.hash.slice(1)),lienMail=H.has("type")||H.has("error_description");
+if(H.get("type")==="recovery")onglet("nouveau");
+else if(H.get("error_description")){onglet(H.get("error_code")==="otp_expired"?"oubli":"connexion");msg(H.get("error_code")==="otp_expired"?"Ce lien a expiré ou a déjà servi. Demandez-en un nouveau ci-dessous.":H.get("error_description"));history.replaceState(null,"",location.pathname+location.search)}
 if(sb){sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")onglet("nouveau")});
- if(!/type=recovery/.test(location.hash))sb.auth.getSession().then(({data})=>{if(data.session&&!q.get("o"))location.replace(suite)})}
+ if(!lienMail)sb.auth.getSession().then(({data})=>{if(data.session&&!q.get("o"))location.replace(suite)})}
 </script>
 </body>
 </html>
