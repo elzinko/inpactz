@@ -1,5 +1,6 @@
 /* Composants partagés entre l'appli chauffeur et l'appli admin.
    Vert = bureau / admin, jaune = route / chauffeur. */
+[hidden]{display:none!important}
 :root{
   --bg:#0f1714;--surface:#16211c;--surface2:#1d2b25;--ink:#e4ece7;--muted:#9aaba2;--line:#2a3a33;
   --accent:#3fbf8f;--accent-ink:#06140e;--signal:#f5b82e;--signal-ink:#241a00;
