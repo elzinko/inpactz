@@ -22,13 +22,15 @@ const sortTh=(k,l,cls="")=>`<th class="${cls}" ${S.sort.k===k?`aria-sort="${S.so
 
 /* ---------- fiches ---------- */
 function ficheRows(){
- const q=S.q.trim().toLowerCase();
+ const q=S.q.trim().toLowerCase();calculerPassages();
  let r=F.filter(f=>(!q||[f.nom,f.prenom,f.tel,f.email,f.adr,f.ville,f.cp,f.infos,f.notes].join(" ").toLowerCase().includes(q))
   &&(!S.ville||f.ville===S.ville)
   &&(!S.tf||(S.tf==="sans"?!toursOf(f.id).some(upcoming):toursOf(f.id).some(upcoming))));
  const k=S.sort.k,val=f=>k==="passe"?dernierPassage(f.id):f[k];r.sort((a,b)=>String(val(a)).localeCompare(String(val(b)),"fr")*S.sort.d);return r}
-/* Date du dernier passage fait chez un client (« » s'il n'a jamais été desservi). */
-const dernierPassage=id=>TOURS.reduce((m,t)=>t.date&&t.st[id]==="ok"&&t.date>m?t.date:m,"");
+/* Date du dernier passage fait chez un client (« » s'il n'a jamais été desservi), recalculée à chaque affichage des fiches. */
+let PASSAGES=new Map();
+function calculerPassages(){PASSAGES=new Map();TOURS.forEach(t=>{if(!t.date)return;for(const [k,v] of Object.entries(t.st))if(v==="ok"&&t.date>(PASSAGES.get(k)||""))PASSAGES.set(k,t.date)})}
+const dernierPassage=id=>PASSAGES.get(id)||"";
 function fiches(){
  const rows=ficheRows(),villes=[...new Set(F.map(f=>f.ville))].sort();
  const allSel=rows.length&&rows.every(f=>S.sel.has(f.id)),nf=[S.ville,S.tf].filter(Boolean).length;
