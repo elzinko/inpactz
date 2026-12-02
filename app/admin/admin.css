@@ -150,3 +150,10 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 .charge{gap:8px}
 .pbar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
 .pbar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+/* étapes à glisser */
+.steps[data-glisse] li{grid-template-columns:20px 32px minmax(0,1fr) auto;gap:8px}
+.poignee{cursor:grab;touch-action:none;user-select:none;color:var(--muted);font-size:1.1rem;line-height:1;display:grid;place-items:center;height:36px;border-radius:6px}
+.poignee:hover{background:var(--line);color:var(--ink)}
+.steps li.glisse{position:relative;z-index:5;background:var(--surface);box-shadow:0 6px 18px rgba(0,0,0,.18);border-radius:8px;cursor:grabbing}
+.steps li.glisse .poignee{cursor:grabbing}
+body.glisse-en-cours{user-select:none;cursor:grabbing}

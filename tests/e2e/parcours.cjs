@@ -151,6 +151,18 @@ const erreurs = [];
   await page.waitForSelector("text=Ordre choisi à la main"); await shot("05b-ordre-manuel");
   await clic('.steps [data-act="mvStop"][data-i="1"][data-n="-1"]');
   await page.waitForFunction((o) => !S.td.calc && S.td.ord.join() === o, info.ord.join(), { timeout: 60000 });
+  // Glisser-déposer : la 1re étape attrapée par sa poignée et lâchée sous la 2e.
+  { const h = await page.$(".steps li[data-etape] .poignee"), b1 = await h.boundingBox(), b2 = await (await page.$$(".steps li[data-etape]"))[1].boundingBox();
+    const x = b1.x + b1.width / 2, y0 = b1.y + b1.height / 2, y1 = b2.y + b2.height * 0.85;
+    await page.mouse.move(x, y0); await page.mouse.down();
+    for (let k = 1; k <= 8; k++) await page.mouse.move(x, y0 + (y1 - y0) * k / 8);
+    await shot("05c-glisser-etape"); await page.mouse.up();
+    await page.waitForFunction((o) => S.td.manuel && !S.td.calc && S.td.ord[0] === o[1] && S.td.ord[1] === o[0], info.ord, { timeout: 60000 })
+      .catch(() => erreurs.push("glisser-déposer : ordre non changé")); }
+  // « Remettre en ordre » : retour à l'ordre calculé.
+  await clic('[data-act="autoOrd"]');
+  await page.waitForFunction((o) => !S.td.manuel && !S.td.calc && S.td.ord.join() === o, info.ord.join(), { timeout: 60000 })
+    .catch(() => erreurs.push("remettre en ordre : ordre calculé non retrouvé"));
   await clic('[data-act="saveTour"][data-s="1"]');
   await page.waitForSelector("text=Tournée envoyée", { timeout: 60000 });
   await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${auj}"]`).catch(() => {});

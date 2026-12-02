@@ -101,6 +101,19 @@ select chauffeur_tournees(:'jeton')->'tournees'->0->'arrets'->0->>'nom' = 'Marti
 \if :ok_ordre \else \echo 'ÉCHEC ordre' \quit \endif
 select chauffeur_marquer(:'jeton', :'t1', :'f1', 'ok', 1)->>:'f1' = 'ok' as ok_marq \gset
 \if :ok_marq \else \echo 'ÉCHEC marquage' \quit \endif
+-- Photo de preuve : sur un arrêt de sa tournée seulement, horodatée, visible dans chauffeur_tournees.
+select chauffeur_preuve(:'jeton', :'t1', :'f1', 'data:image/jpeg;base64,AAAA', now() - interval '1 hour') < now() as ok_preuve \gset
+\if :ok_preuve \else \echo 'ÉCHEC photo de preuve' \quit \endif
+select essai(format('select chauffeur_preuve(%L, %L, %L, ''data:image/jpeg;base64,AAAA'')', :'jeton', :'t1', gen_random_uuid())) <> 'ok' as ok_preuve_arret \gset
+\if :ok_preuve_arret \else \echo 'ÉCHEC photo sur un arrêt inconnu' \quit \endif
+select essai(format('select chauffeur_marquer(%L, %L, ''x'', ''ok'')', :'jeton', :'t1')) <> 'ok' as ok_marq_inconnu \gset
+\if :ok_marq_inconnu \else \echo 'ÉCHEC marquage d''un arrêt inconnu' \quit \endif
+select essai(format('select chauffeur_preuve(%L, %L, %L, ''data:text/html;base64,AAAA'')', :'jeton', :'t1', :'f1')) <> 'ok' as ok_preuve_type \gset
+\if :ok_preuve_type \else \echo 'ÉCHEC photo non JPEG acceptée' \quit \endif
+select chauffeur_tournees(:'jeton')->'tournees'->0->'preuves' ? :'f1' as ok_preuve_vue \gset
+\if :ok_preuve_vue \else \echo 'ÉCHEC photo absente côté chauffeur' \quit \endif
+select essai('select * from preuves') <> 'ok' as ok_preuve_anon \gset
+\if :ok_preuve_anon \else \echo 'ÉCHEC : anon lit les photos' \quit \endif
 select essai('select * from fiches') <> 'ok' as ok_anon \gset
 \if :ok_anon \else \echo 'ÉCHEC : anon lit les fiches' \quit \endif
 select essai('update chauffeurs set code = ''0000''') <> 'ok' as ok_anon2 \gset
@@ -163,5 +176,15 @@ select (prendre_fichier(:'ea')).id is null and (select count(*) from import_fich
 \if :ok_isole \else \echo 'ÉCHEC isolement des imports' \quit \endif
 select essai(format('insert into storage.objects (bucket_id, name) values (''imports'', %L)', :'ea' || '/z.jpg')) <> 'ok' as ok_stock_isole \gset
 \if :ok_stock_isole \else \echo 'ÉCHEC isolement du stockage' \quit \endif
+-- Types d'intervention : propres à l'entreprise.
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
+insert into types_intervention (entreprise_id, nom, duree) values (:'ea', 'Collecte', 12) returning id as ty \gset
+update fiches set type_id = :'ty' where id = :'f1';
+update tournees set type_id = :'ty', depart = '07:30' where id = :'t1';
+select (select count(*) from preuves) = 1 as ok_preuve_admin \gset
+\if :ok_preuve_admin \else \echo 'ÉCHEC photo invisible au bureau' \quit \endif
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
+select (select count(*) from types_intervention) = 0 and (select count(*) from preuves) = 0 as ok_types_isoles \gset
+\if :ok_types_isoles \else \echo 'ÉCHEC isolement des types et photos' \quit \endif
 reset role;
 \echo 'TOUS LES TESTS SQL PASSENT'
