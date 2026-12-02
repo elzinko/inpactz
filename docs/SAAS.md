@@ -153,3 +153,8 @@ Sur une fiche, le type se choisit en un clic ; dans l'éditeur de tournée, les 
 
 Le chauffeur pointe « Je pars » (noté tout seul à la 1re étape traitée s'il l'oublie) et « Je suis rentré » à la fin du parcours, via `chauffeur_pointer` (heure du téléphone, jamais dans le futur, au plus 2 jours en arrière ; hors réseau, le pointage attend dans `ch-pointages`).
 Le bilan se lit par mois ou par semaine, par chauffeur, par camion et par type : le temps d'une tournée est réel quand départ et retour sont pointés, sinon estimé d'après l'itinéraire. Les kilomètres restent ceux de l'itinéraire calculé (pas de suivi GPS).
+
+### Compteur du camion et étapes sautées (colonnes `tournees.km_depart`, `km_retour`, `motifs`, migration 0012)
+
+Le chauffeur relève le compteur au départ (le dernier compteur connu du camion est proposé) et au retour ; celui du retour ne peut pas être inférieur à celui du départ (vérifié sur le téléphone et dans `chauffeur_pointer`). Le bilan prend ces kilomètres quand ils existent.
+« Je n'y vais pas » marque l'étape `saute` (motif facultatif dans `motifs`, via `chauffeur_marquer(..., p_motif)`), passe à l'étape suivante non traitée et retire ses kilomètres et son temps de l'estimation (`seqFaite`). Toucher « Fait » ou « Pas fait » ensuite la reprend.

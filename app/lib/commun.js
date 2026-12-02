@@ -166,7 +166,14 @@ const equipe=t=>[CHn(t.ch),...(t.eq||[]).map(PN)];
 function heureParis(d,h){const guess=new Date(d+"T"+pad2(h)+":00:00Z");const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Paris",hour:"2-digit",hour12:false}).format(guess);return new Date(guess.getTime()-((+p-h+24)%24)*3600e3)}
 function partie(t){if(!t.date)return false;if(t.envoyee)return true;if(t.prog==="veille")return Date.now()>=heureParis(addDays(t.date,-1),18).getTime();if(t.prog==="jourj")return Date.now()>=heureParis(t.date,6).getTime();return false}
 function statut(t){if(!t.date)return["Non planifiée",""];if(!partie(t))return t.prog?["Programmée","warn"]:["Brouillon",""];const d=Object.keys(t.st).length;if(d&&d>=seq(t).length)return["Terminée","ok"];if(d)return["En cours","info"];return["Envoyée","sp"]}
-const progBar=(t,cur)=>`<div class="prog">${seq(t).map((id,j)=>`<i class="${t.st[id]==="ok"?"ok":t.st[id]==="ko"?"bad":cur!=null&&j===cur?"cur":""}"></i>`).join("")}</div>`;
+/* Statut d'une étape : fait, pas fait, ou pas allé (« saute » : le chauffeur n'y va pas, ses kilomètres sortent de l'estimation). */
+const ST_LIB={ok:"Fait",ko:"Pas fait",saute:"Pas allé"},ST_CL={ok:"ok",ko:"bad",saute:"skip"};
+const stCl=s=>ST_CL[s]||"";
+/** Étapes réellement parcourues (sans celles où le chauffeur n'est pas allé). */
+const seqFaite=t=>seq(t).filter(id=>t.st[id]!=="saute");
+/** Kilomètres réels relevés au compteur du camion, sinon null. */
+const kmReel=t=>{if(t.kmDep==null||t.kmRet==null)return null;const d=t.kmRet-t.kmDep;return d>=0&&d<3000?d:null};
+const progBar=(t,cur)=>`<div class="prog">${seq(t).map((id,j)=>`<i class="${stCl(t.st[id])||(cur!=null&&j===cur?"cur":"")}"></i>`).join("")}</div>`;
 
 /* ===== cartes : fond OpenStreetMap (Leaflet), tracés routiers, plein écran, zoom ===== */
 const MZ={},MS={};let MFS=null;const CARTES=[];
@@ -178,7 +185,7 @@ function mapSVG(ids,o={}){
  if(fs&&o.cur!=null&&ids[o.cur]){const c=G(ids[o.cur]);s+=`<div class="zname">${c.isDech?"Dé":o.cur+1} · ${esc(c.isDech?c.nom:fullName(c))}</div>`}
  return s}
 function marqueur(p,i,o){const st=o.st?o.st[p.id]:null,cur=o.cur===i;
- const cls=["pin",p.isDech?"dech":"",st==="ok"?"ok":st==="ko"?"bad":"",cur?"cur":"",o.cur!=null&&!cur&&i!==o.cur-1?"dim":""].join(" ");
+ const cls=["pin",p.isDech?"dech":"",stCl(st),cur?"cur":"",o.cur!=null&&!cur&&i!==o.cur-1?"dim":""].join(" ");
  const txt=o.labels===false?"":p.isDech?"Dé":String(i+1);const sz=cur?30:24;
  return L.divIcon({className:"",html:`<span class="${cls}">${txt}</span>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]})}
 function monterCartes(){

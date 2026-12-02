@@ -42,6 +42,11 @@ alter table public.tournees add column if not exists modele text not null defaul
 -- Heures réelles pointées par le chauffeur : départ du dépôt et retour au dépôt.
 alter table public.tournees add column if not exists parti_le timestamptz;
 alter table public.tournees add column if not exists rentre_le timestamptz;
+-- Compteur kilométrique du camion relevé par le chauffeur au départ et au retour.
+alter table public.tournees add column if not exists km_depart int check (km_depart between 0 and 9999999);
+alter table public.tournees add column if not exists km_retour int check (km_retour between 0 and 9999999);
+-- Motif donné par le chauffeur pour une étape où il n'est pas allé (statut « saute »).
+alter table public.tournees add column if not exists motifs jsonb not null default '{}';
 -- Kilomètres économisés par l'ordre calculé, par rapport à l'ordre de saisie (bilan mensuel).
 alter table public.tournees add column if not exists gain_km double precision;
 
@@ -71,7 +76,9 @@ language sql stable as $$
 $$;
 
 -- Marquage par le chauffeur : même vérification de l'arrêt (un arrêt inconnu était accepté sur une tournée sans déchetterie).
-create or replace function public.chauffeur_marquer(p_jeton text, p_tournee uuid, p_arret text, p_valeur text, p_etape int default null) returns jsonb
+-- « saute » : le chauffeur n'y va pas (motif facultatif) ; ses kilomètres sortent de l'estimation.
+drop function if exists public.chauffeur_marquer(text, uuid, text, text, int);
+create or replace function public.chauffeur_marquer(p_jeton text, p_tournee uuid, p_arret text, p_valeur text, p_etape int default null, p_motif text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c chauffeurs; t tournees;
 begin
@@ -81,10 +88,15 @@ begin
   if not found or not tournee_visible(t) then raise exception 'Tournée introuvable'; end if;
   if p_arret is not null then
     if not arret_connu(t, p_arret) then raise exception 'Arrêt inconnu'; end if;
-    if p_valeur in ('ok', 'ko') then
+    if p_valeur in ('ok', 'ko', 'saute') then
       update tournees set statuts = statuts || jsonb_build_object(p_arret, p_valeur) where id = t.id;
     else
       update tournees set statuts = statuts - p_arret where id = t.id;
+    end if;
+    if p_valeur = 'saute' and nullif(trim(p_motif), '') is not null then
+      update tournees set motifs = motifs || jsonb_build_object(p_arret, left(trim(p_motif), 300)) where id = t.id;
+    else
+      update tournees set motifs = motifs - p_arret where id = t.id;
     end if;
   end if;
   if p_etape is not null then update tournees set etape = greatest(0, p_etape) where id = t.id; end if;
@@ -113,7 +125,9 @@ end $$;
 
 -- Pointage du chauffeur : départ du dépôt ou retour au dépôt. L'heure vient du téléphone (pointage gardé hors réseau
 -- puis envoyé plus tard) : jamais dans le futur, au plus 2 jours en arrière. Sans heure : pointage effacé.
-create or replace function public.chauffeur_pointer(p_jeton text, p_tournee uuid, p_quoi text, p_quand timestamptz default null) returns jsonb
+-- Compteur du camion : facultatif, gardé s'il n'est pas redonné ; celui du retour jamais inférieur à celui du départ.
+drop function if exists public.chauffeur_pointer(text, uuid, text, timestamptz);
+create or replace function public.chauffeur_pointer(p_jeton text, p_tournee uuid, p_quoi text, p_quand timestamptz default null, p_compteur int default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c chauffeurs; t tournees; le timestamptz;
 begin
@@ -123,12 +137,15 @@ begin
   if not found or not tournee_visible(t) then raise exception 'Tournée introuvable'; end if;
   if p_quoi not in ('depart', 'retour') then raise exception 'Pointage inconnu'; end if;
   le := case when p_quand is null then null else greatest(least(p_quand, now()), now() - interval '2 days') end;
+  if p_compteur is not null and (p_compteur < 0 or p_compteur > 9999999) then raise exception 'Compteur illisible'; end if;
   if p_quoi = 'depart' then
-    update tournees set parti_le = le where id = t.id;
+    if p_compteur is not null and t.km_retour is not null and p_compteur > t.km_retour then raise exception 'Compteur de départ supérieur au retour'; end if;
+    update tournees set parti_le = le, km_depart = case when le is null then null else coalesce(p_compteur, km_depart) end where id = t.id;
   else
-    update tournees set rentre_le = le where id = t.id;
+    if p_compteur is not null and t.km_depart is not null and p_compteur < t.km_depart then raise exception 'Compteur de retour inférieur au départ'; end if;
+    update tournees set rentre_le = le, km_retour = case when le is null then null else coalesce(p_compteur, km_retour) end where id = t.id;
   end if;
-  return (select jsonb_build_object('parti_le', parti_le, 'rentre_le', rentre_le) from tournees where id = t.id);
+  return (select jsonb_build_object('parti_le', parti_le, 'rentre_le', rentre_le, 'km_depart', km_depart, 'km_retour', km_retour) from tournees where id = t.id);
 end $$;
 
 -- Valeurs des champs de la fiche que le chauffeur peut voir (jamais les champs « bureau »).
@@ -174,9 +191,12 @@ begin
     'tournees', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', t.id, 'date', t.date, 'envoyee', true, 'statuts', t.statuts, 'etape', t.etape, 'trace', t.trace,
-        'depart', t.depart, 'type', t.type_id, 'parti_le', t.parti_le, 'rentre_le', t.rentre_le,
+        'depart', t.depart, 'type', t.type_id, 'parti_le', t.parti_le, 'rentre_le', t.rentre_le, 'km_depart', t.km_depart, 'km_retour', t.km_retour, 'motifs', t.motifs,
         'preuves', coalesce((select jsonb_object_agg(p.arret, p.prise_le) from preuves p where p.tournee_id = t.id), '{}'::jsonb),
-        'camion', (select jsonb_build_object('nom', k.nom, 'descr', k.descr) from camions k where k.id = t.camion_id),
+        'camion', (select jsonb_build_object('nom', k.nom, 'descr', k.descr,
+                     -- dernier compteur relevé sur ce camion (proposé au départ)
+                     'compteur', (select max(greatest(coalesce(x.km_depart, 0), coalesce(x.km_retour, 0))) filter (where coalesce(x.km_depart, x.km_retour) is not null)
+                                    from tournees x where x.camion_id = k.id)) from camions k where k.id = t.camion_id),
         'equipiers', (select coalesce(jsonb_agg(q.nom order by array_position(t.equipiers, q.id)), '[]') from equipiers q where q.id = any(t.equipiers)),
         'dech', (select jsonb_build_object('id', d.id, 'nom', d.nom, 'adr', d.adr, 'cp', d.cp, 'ville', d.ville, 'tel', d.tel,
                    'horaires', d.horaires, 'infos', d.infos, 'lat', d.lat, 'lon', d.lon) from dechetteries d where d.id = t.dechetterie_id),
@@ -189,5 +209,5 @@ begin
       where t.chauffeur_id = c.id and tournee_visible(t) and t.date >= current_date - 30), '[]'::jsonb));
 end $$;
 
-revoke all on function public.chauffeur_pointer(text, uuid, text, timestamptz), public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.champs_chauffeur(public.fiches, text[]) from public;
-grant execute on function public.chauffeur_pointer(text, uuid, text, timestamptz), public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.chauffeur_tournees(text) to anon, authenticated;
+revoke all on function public.chauffeur_pointer(text, uuid, text, timestamptz, int), public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.champs_chauffeur(public.fiches, text[]) from public;
+grant execute on function public.chauffeur_marquer(text, uuid, text, text, int, text), public.chauffeur_pointer(text, uuid, text, timestamptz, int), public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.chauffeur_tournees(text) to anon, authenticated;

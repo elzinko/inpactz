@@ -126,33 +126,35 @@ function periodeBilan(){if(!S.bper)S.bper="mois";if(!S.bmois)S.bmois=TODAY.slice
  return{deb:m+"-01",fin:dateLocale(x),cle:m,titre:moisLong(m),court:moisLong(m),dernier:m>=TODAY.slice(0,7)}}
 const toursPeriode=p=>TOURS.filter(t=>t.date&&t.date>=p.deb&&t.date<=p.fin);
 /** Temps d'une tournée : réel (départ et retour pointés par le chauffeur), sinon estimé d'après l'itinéraire. */
-const tempsTournee=t=>{const r=tempsReel(t);return r!=null?{min:r,reel:true}:{min:duree(seq(t),t),reel:false}};
+const tempsTournee=t=>{const r=tempsReel(t);return r!=null?{min:r,reel:true}:{min:duree(seqFaite(t),t),reel:false}};
+/** Kilomètres d'une tournée : relevés au compteur, sinon estimés sur les étapes parcourues (sans celles où le chauffeur n'est pas allé). */
+const kmTournee=t=>{const r=kmReel(t);return r!=null?{km:r,reel:true}:{km:km(seqFaite(t)),reel:false}};
 function bilanPeriode(p){const ts=toursPeriode(p),pr=new Set(ts.map(t=>t.id));
- const r={tours:ts.length,finies:0,ok:0,ko:0,arrets:0,km:0,min:0,reels:0,co2:0,gain:0,gainCo2:0,photos:PREUVES.filter(x=>pr.has(x.tournee_id)).length,ch:{},ty:{},cam:{}};
- const ligne=(o,k,nom)=>o[k]=o[k]||{nom,tours:0,ok:0,ko:0,km:0,min:0,reels:0,co2:0,sommes:{}};
- ts.forEach(t=>{const s=seq(t),km_=km(s),tp=tempsTournee(t),mn=tp.min,f=co2Km(t),ok=t.ids.filter(i=>t.st[i]==="ok"),ko=t.ids.filter(i=>t.st[i]==="ko");
-  r.km+=km_;r.min+=mn;if(tp.reel)r.reels++;r.co2+=km_*f;r.ok+=ok.length;r.ko+=ko.length;r.arrets+=t.ids.length;if(statut(t)[0]==="Terminée")r.finies++;
+ const r={tours:ts.length,finies:0,ok:0,ko:0,sautes:0,arrets:0,km:0,min:0,reels:0,kmReels:0,co2:0,gain:0,gainCo2:0,photos:PREUVES.filter(x=>pr.has(x.tournee_id)).length,ch:{},ty:{},cam:{}};
+ const ligne=(o,k,nom)=>o[k]=o[k]||{nom,tours:0,ok:0,ko:0,sautes:0,km:0,min:0,reels:0,kmReels:0,co2:0,sommes:{}};
+ ts.forEach(t=>{const kt=kmTournee(t),km_=kt.km,tp=tempsTournee(t),mn=tp.min,f=co2Km(t),ok=t.ids.filter(i=>t.st[i]==="ok"),ko=t.ids.filter(i=>t.st[i]==="ko"),sa=t.ids.filter(i=>t.st[i]==="saute").length;
+  r.km+=km_;r.min+=mn;if(tp.reel)r.reels++;if(kt.reel)r.kmReels++;r.sautes+=sa;r.co2+=km_*f;r.ok+=ok.length;r.ko+=ko.length;r.arrets+=t.ids.length;if(statut(t)[0]==="Terminée")r.finies++;
   if(t.gain){r.gain+=t.gain;r.gainCo2+=t.gain*f}
-  [[r.ch,t.ch||"-",CHn(t.ch)],[r.cam,t.cam||"-",CAMn(t.cam)]].forEach(([o,k,n])=>{const l=ligne(o,k,n);l.tours++;l.ok+=ok.length;l.ko+=ko.length;l.km+=km_;l.min+=mn;if(tp.reel)l.reels++;l.co2+=km_*f});
+  [[r.ch,t.ch||"-",CHn(t.ch)],[r.cam,t.cam||"-",CAMn(t.cam)]].forEach(([o,k,n])=>{const l=ligne(o,k,n);l.tours++;l.ok+=ok.length;l.ko+=ko.length;l.sautes+=sa;l.km+=km_;l.min+=mn;if(tp.reel)l.reels++;if(kt.reel)l.kmReels++;l.co2+=km_*f});
   // Par type : celui de la fiche, sinon celui de la tournée. Les champs « nombre » sont additionnés sur les arrêts faits.
   t.ids.forEach(i=>{const g=G(i);if(!g)return;const y=TY(g.type_id)||TY(t.type),l=ligne(r.ty,y?y.id:"-",y?y.nom:"Sans type");
    if(t.st[i]==="ok"){l.ok++;if(y)(y.champs||[]).filter(c=>c.type==="nombre").forEach(c=>{const v=+((g.donnees||{})[c.id]);if(Number.isFinite(v)&&(g.donnees||{})[c.id]!==""){const e=l.sommes[c.id]=l.sommes[c.id]||{lib:c.libelle,unite:c.unite||"",v:0};e.v+=v}})}
-   else if(t.st[i]==="ko")l.ko++});
+   else if(t.st[i]==="ko")l.ko++;else if(t.st[i]==="saute")l.sautes++});
   new Set(t.ids.map(i=>{const g=G(i),y=g&&(TY(g.type_id)||TY(t.type));return y?y.id:"-"})).forEach(k=>{if(r.ty[k])r.ty[k].tours++})});
  return r}
 const bilanMois=m=>{const x=new Date(m+"-01T12:00:00");x.setMonth(x.getMonth()+1);x.setDate(0);return bilanPeriode({deb:m+"-01",fin:dateLocale(x)})};
-const detailReels=(n,tot)=>!tot?"":n===tot?"temps réels":n?`${n} sur ${tot} en temps réel, le reste estimé`:"estimé";
+const detailReels=(n,tot,quoi="temps")=>!tot?"":n===tot?(quoi==="km"?"au compteur":"temps réels"):n?`${n} sur ${tot} ${quoi==="km"?"au compteur":"en temps réel"}, le reste estimé`:"estimé";
 function bilan(){const p=periodeBilan(),r=bilanPeriode(p),kg=x=>x>=1000?nb(x/1000)+" t":Math.round(x)+" kg";
  const tab=(titre,o,col)=>{const ls=Object.values(o).sort((a,b)=>b.ok-a.ok||b.tours-a.tours);if(!ls.length)return"";
-  return `<div class="card"><h3>${titre}</h3><div class="tblw"><table class="dt"><thead><tr><th></th><th>Tournées</th><th>Arrêts faits</th><th>Pas faits</th>${col?`<th>km</th><th>Temps</th><th class="hm">Moy. / tournée</th><th class="hm">CO2</th>`:"<th>Totaux</th>"}</tr></thead>
-  <tbody>${ls.map(l=>`<tr style="cursor:default"><td><b>${esc(l.nom)}</b></td><td class="mono">${l.tours}</td><td class="mono">${l.ok}</td><td class="mono">${l.ko}</td>${col?`<td class="mono nw">${nb(l.km)}</td><td class="nw"><span class="mono">${fdur(l.min)}</span><br><span class="small muted">${detailReels(l.reels,l.tours)}</span></td><td class="hm mono nw">${nb(l.km/l.tours)} km · ${fdur(Math.round(l.min/l.tours))}</td><td class="hm mono nw">${kg(l.co2)}</td>`:`<td class="small">${Object.values(l.sommes).map(e=>`${esc(e.lib)} : <b>${nb(e.v)}${e.unite?" "+esc(e.unite):""}</b>`).join("<br>")||'<span class="muted">—</span>'}</td>`}</tr>`).join("")}</tbody></table></div></div>`};
- return `<div class="head"><div><h2>Bilan</h2><p class="lead small">Tournées datées de la période. Kilomètres d'après l'itinéraire enregistré. Temps réel quand le chauffeur a pointé son départ et son retour au dépôt, sinon estimé. CO2 estimé selon le gabarit du camion.</p></div>
+  return `<div class="card"><h3>${titre}</h3><div class="tblw"><table class="dt"><thead><tr><th></th><th>Tournées</th><th>Arrêts faits</th><th>Pas faits</th><th class="hm">Pas allé</th>${col?`<th>km</th><th>Temps</th><th class="hm">Moy. / tournée</th><th class="hm">CO2</th>`:"<th>Totaux</th>"}</tr></thead>
+  <tbody>${ls.map(l=>`<tr style="cursor:default"><td><b>${esc(l.nom)}</b></td><td class="mono">${l.tours}</td><td class="mono">${l.ok}</td><td class="mono">${l.ko}</td><td class="hm mono">${l.sautes}</td>${col?`<td class="nw"><span class="mono">${nb(l.km)}</span><br><span class="small muted">${detailReels(l.kmReels,l.tours,"km")}</span></td><td class="nw"><span class="mono">${fdur(l.min)}</span><br><span class="small muted">${detailReels(l.reels,l.tours)}</span></td><td class="hm mono nw">${nb(l.km/l.tours)} km · ${fdur(Math.round(l.min/l.tours))}</td><td class="hm mono nw">${kg(l.co2)}</td>`:`<td class="small">${Object.values(l.sommes).map(e=>`${esc(e.lib)} : <b>${nb(e.v)}${e.unite?" "+esc(e.unite):""}</b>`).join("<br>")||'<span class="muted">—</span>'}</td>`}</tr>`).join("")}</tbody></table></div></div>`};
+ return `<div class="head"><div><h2>Bilan</h2><p class="lead small">Tournées datées de la période. Kilomètres relevés au compteur du camion, sinon estimés d'après l'itinéraire (sans les étapes où le chauffeur n'est pas allé). Temps réel quand le chauffeur a pointé son départ et son retour au dépôt, sinon estimé. CO2 estimé selon le gabarit du camion.</p></div>
  <div class="row"><div class="seg" role="group" aria-label="Période"><button data-act="bper" data-p="mois" aria-pressed="${S.bper==="mois"}">Mois</button><button data-act="bper" data-p="sem" aria-pressed="${S.bper==="sem"}">Semaine</button></div>
  <button class="btn sm" data-act="bmois" data-n="-1" aria-label="Période précédente">${I.prev}</button><b class="bmois">${esc(p.titre)}</b><button class="btn sm" data-act="bmois" data-n="1" aria-label="Période suivante" ${p.dernier?"disabled":""}>${I.next}</button><button class="btn sm" data-act="bilanCsv" ${r.tours?"":"disabled"}>${I.dl}Exporter (CSV)</button></div></div>
  ${r.tours?`<div class="card"><div class="stats bstats">
   <div class="stat"><b>${r.tours}</b><span>Tournées${r.finies?` · ${r.finies} terminée${r.finies>1?"s":""}`:""}</span></div>
-  <div class="stat"><b>${r.ok}</b><span>Arrêts faits${r.ko?` · ${r.ko} pas faits`:""}</span></div>
-  <div class="stat"><b>${nb(r.km)}</b><span>km parcourus</span></div>
+  <div class="stat"><b>${r.ok}</b><span>Arrêts faits${r.ko?` · ${r.ko} pas faits`:""}${r.sautes?` · ${r.sautes} pas allé${r.sautes>1?"s":""}`:""}</span></div>
+  <div class="stat"><b>${nb(r.km)}</b><span>km parcourus · ${detailReels(r.kmReels,r.tours,"km")}</span></div>
   <div class="stat"><b>${fdur(r.min)}</b><span>Temps de tournée · ${detailReels(r.reels,r.tours)}</span></div>
   <div class="stat"><b>${kg(r.co2)}</b><span>CO2 émis (estimé)</span></div>
   <div class="stat"><b>${nb(r.gain)} km</b><span>Économisés par l'ordre calculé${r.gainCo2?` · ${kg(r.gainCo2)} de CO2 évités`:""}</span></div>
@@ -162,8 +164,8 @@ function bilan(){const p=periodeBilan(),r=bilanPeriode(p),kg=x=>x>=1000?nb(x/100
  :`<div class="empty">Aucune tournée datée sur la période (${esc(p.court)}).</div>`}`}
 function bilanCsv(){const p=periodeBilan(),ts=toursPeriode(p).sort((a,b)=>a.date.localeCompare(b.date));
  const q=v=>{const x=String(v??"");return/[;"\n]/.test(x)?`"${x.replace(/"/g,'""')}"`:x},n=v=>String(Math.round(v*10)/10).replace(".",",");
- const l=[["Date","Tournée","Type","Chauffeur","Camion","Arrêts","Faits","Pas faits","km","Minutes","Temps","Départ réel","Retour réel","CO2 kg","km économisés","Photos"]];
- ts.forEach(t=>{const s=seq(t),k=km(s),tp=tempsTournee(t);l.push([t.date,tName(t),TY(t.type)?.nom||"",CHn(t.ch),CAMn(t.cam),t.ids.length,t.ids.filter(i=>t.st[i]==="ok").length,t.ids.filter(i=>t.st[i]==="ko").length,n(k),Math.round(tp.min),tp.reel?"réel":"estimé",t.parti?heureDe(t.parti):"",t.rentre?heureDe(t.rentre):"",n(k*co2Km(t)),n(t.gain||0),PREUVES.filter(x=>x.tournee_id===t.id).length])});
+ const l=[["Date","Tournée","Type","Chauffeur","Camion","Arrêts","Faits","Pas faits","Pas allé","km","km relevés","Compteur départ","Compteur retour","Minutes","Temps","Départ réel","Retour réel","CO2 kg","km économisés","Photos"]];
+ ts.forEach(t=>{const kt=kmTournee(t),k=kt.km,tp=tempsTournee(t);l.push([t.date,tName(t),TY(t.type)?.nom||"",CHn(t.ch),CAMn(t.cam),t.ids.length,t.ids.filter(i=>t.st[i]==="ok").length,t.ids.filter(i=>t.st[i]==="ko").length,t.ids.filter(i=>t.st[i]==="saute").length,n(k),kt.reel?"compteur":"estimés",t.kmDep??"",t.kmRet??"",Math.round(tp.min),tp.reel?"réel":"estimé",t.parti?heureDe(t.parti):"",t.rentre?heureDe(t.rentre):"",n(k*co2Km(t)),n(t.gain||0),PREUVES.filter(x=>x.tournee_id===t.id).length])});
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+l.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv"}));a.download=`bilan-${p.cle}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
 /* ---------- tournées types ----------

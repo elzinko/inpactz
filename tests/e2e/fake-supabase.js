@@ -61,9 +61,9 @@
       return {
         chauffeur: { id: c.id, nom: c.nom }, types: (db.types_intervention || []).map(({ id, nom, couleur, duree, archive, champs }) => ({ id, nom, couleur, duree, archive, champs: (champs || []).filter((c) => c.qui !== "bureau") })), entreprise: { nom: e.nom, depot: { adr: e.depot_adresse, lat: e.depot_lat, lon: e.depot_lon } },
         tournees: db.tournees.filter((t) => t.chauffeur_id === c.id && visible(t)).map((t) => ({
-          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace, depart: t.depart || "", type: t.type_id || null, parti_le: t.parti_le || null, rentre_le: t.rentre_le || null,
+          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace, depart: t.depart || "", type: t.type_id || null, parti_le: t.parti_le || null, rentre_le: t.rentre_le || null, km_depart: t.km_depart ?? null, km_retour: t.km_retour ?? null, motifs: t.motifs || {},
           preuves: Object.fromEntries((db.preuves || []).filter((p) => p.tournee_id === t.id).map((p) => [p.arret, p.prise_le])),
-          camion: (db.camions.find((k) => k.id === t.camion_id) || null) && { nom: db.camions.find((k) => k.id === t.camion_id).nom, descr: "" },
+          camion: (db.camions.find((k) => k.id === t.camion_id) || null) && { nom: db.camions.find((k) => k.id === t.camion_id).nom, descr: "", compteur: Math.max(0, ...db.tournees.filter((x) => x.camion_id === t.camion_id).map((x) => Math.max(x.km_depart || 0, x.km_retour || 0))) || null },
           equipiers: (t.equipiers || []).map((id) => (db.equipiers.find((q) => q.id === id) || {}).nom),
           dech: db.dechetteries.find((d) => d.id === t.dechetterie_id) || null,
           arrets: t.arrets.map((id) => db.fiches.find((f) => f.id === id)).filter(Boolean).map(({ notes, email, donnees, ...f }) => {
@@ -100,14 +100,16 @@
       const ok = new Set(((y && y.champs) || []).filter((c) => c.qui === "remplit").map((c) => c.id));
       f.donnees = { ...(f.donnees || {}), ...Object.fromEntries(Object.entries(p_donnees).filter(([k]) => ok.has(k))) }; ecrire(db); return f.donnees;
     },
-    chauffeur_pointer({ p_jeton, p_tournee, p_quoi, p_quand }) {
+    chauffeur_pointer({ p_jeton, p_tournee, p_quoi, p_quand, p_compteur }) {
       const db = lire(); if (!db.sessions.find((x) => x.j === p_jeton)) throw new Error("Session expirée");
-      const t = db.tournees.find((x) => x.id === p_tournee); if (!t) throw new Error("Tournée introuvable");
-      t[p_quoi === "depart" ? "parti_le" : "rentre_le"] = p_quand || null; ecrire(db); return { parti_le: t.parti_le || null, rentre_le: t.rentre_le || null };
+      const t = db.tournees.find((x) => x.id === p_tournee); if (!t) throw new Error("Tournée introuvable"); const d = p_quoi === "depart";
+      if (p_compteur != null && !d && t.km_depart != null && p_compteur < t.km_depart) throw new Error("Compteur de retour inférieur au départ");
+      t[d ? "parti_le" : "rentre_le"] = p_quand || null; const k = d ? "km_depart" : "km_retour"; t[k] = !p_quand ? null : p_compteur ?? t[k] ?? null;
+      ecrire(db); return { parti_le: t.parti_le || null, rentre_le: t.rentre_le || null, km_depart: t.km_depart ?? null, km_retour: t.km_retour ?? null };
     },
-    chauffeur_marquer({ p_jeton, p_tournee, p_arret, p_valeur, p_etape }) {
-      const db = lire(), t = db.tournees.find((x) => x.id === p_tournee); t.statuts = t.statuts || {};
-      if (p_arret) { if (p_valeur) t.statuts[p_arret] = p_valeur; else delete t.statuts[p_arret]; }
+    chauffeur_marquer({ p_jeton, p_tournee, p_arret, p_valeur, p_etape, p_motif }) {
+      const db = lire(), t = db.tournees.find((x) => x.id === p_tournee); t.statuts = t.statuts || {}; t.motifs = t.motifs || {};
+      if (p_arret) { if (p_valeur) t.statuts[p_arret] = p_valeur; else delete t.statuts[p_arret]; if (p_valeur === "saute" && p_motif) t.motifs[p_arret] = p_motif; else delete t.motifs[p_arret]; }
       if (p_etape != null) t.etape = p_etape; ecrire(db); return t.statuts;
     },
   };

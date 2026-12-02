@@ -120,3 +120,7 @@ textarea{min-height:76px;resize:vertical}
 label.f.ck{flex-direction:row;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:.92rem;color:var(--ink);font-weight:500}
 div.f{display:flex;flex-direction:column;gap:6px;min-width:0}div.f>span{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
 .chip.ck{cursor:pointer;gap:6px}.chip.ck input{margin:0}
+.prog i.skip{background:repeating-linear-gradient(135deg,var(--muted) 0 3px,transparent 3px 6px)}
+.k.skip{background:var(--surface2);color:var(--muted);border:1px dashed var(--muted);text-decoration:line-through}
+.pin.skip{background:var(--surface2);color:var(--muted);border-style:dashed;opacity:.8}
+.chip.skip{background:var(--surface2);color:var(--muted);border:1px dashed var(--line)}

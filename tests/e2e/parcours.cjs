@@ -312,18 +312,27 @@ const erreurs = [];
   const sv = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), y = db.types_intervention.find((x) => x.nom === "Collecte"), c = y.champs.find((x) => x.libelle === "Enlevé");
     return db.fiches.map((f) => f.donnees && f.donnees[c.id]).filter((v) => v != null); });
   if (sv.join() !== "2") erreurs.push("saisie du chauffeur non enregistrée : " + JSON.stringify(sv));
-  if (!(await tel.$('[data-act="pointer"][data-q="depart"]'))) erreurs.push("chauffeur : bouton « Je pars » absent");
+  // Départ : compteur du camion relevé avec « Je pars ».
+  await tel.fill("#cpt-depart", "120 000"); await tel.click('[data-act="pointer"][data-q="depart"]'); await tel.waitForSelector("text=Parti du dépôt à");
   await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
+  // « Je n'y vais pas » : motif facultatif, passage direct à l'étape suivante, kilomètres retirés de l'estimation.
+  const kmAvant = await tel.evaluate(() => km(seqFaite(CT())));
+  await tel.click('[data-act="sautOui"]'); await tel.fill("#motif", "Route barrée"); await tel.screenshot({ path: `${SORTIE}/12d-chauffeur-saut.png` });
+  await tel.click('[data-act="sauter"]'); await tel.waitForTimeout(400);
+  const sa = await tel.evaluate(() => { const t = CT(), db = JSON.parse(localStorage.getItem("fake-db")).tournees.find((x) => x.id === t.id); return { i: t.i, st: db.statuts[t.ids[1]], motif: db.motifs && db.motifs[t.ids[1]], km: km(seqFaite(t)) }; });
+  if (sa.i !== 2 || sa.st !== "saute" || sa.motif !== "Route barrée" || !(sa.km < kmAvant)) erreurs.push("étape sautée : " + JSON.stringify({ ...sa, kmAvant }));
   // Départ noté tout seul à la 1re étape traitée ; retour au dépôt pointé à la fin du parcours.
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
-  await tel.click('[data-act="pointer"][data-q="retour"]'); await tel.waitForSelector("text=Rentré au dépôt à");
+  // Retour : compteur inférieur au départ refusé, puis bon compteur.
+  await tel.fill("#cpt-retour", "119000"); await tel.click('[data-act="pointer"][data-q="retour"]'); await tel.waitForSelector("text=au moins celui du départ");
+  await tel.fill("#cpt-retour", "120065"); await tel.click('[data-act="pointer"][data-q="retour"]'); await tel.waitForSelector("text=Rentré au dépôt à");
   await tel.waitForFunction(() => (localStorage.getItem("ch-pointages") || "[]") === "[]", null, { timeout: 10000 }).catch(() => erreurs.push("pointage resté en attente"));
   await tel.screenshot({ path: `${SORTIE}/13b-chauffeur-retour.png`, fullPage: true });
   const po = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), t = db.tournees.find((x) => x.parti_le);
     if (t) { t.parti_le = new Date(new Date(t.rentre_le) - 3 * 3600000 - 25 * 60000).toISOString(); localStorage.setItem("fake-db", JSON.stringify(db)); }  // tournée de 3 h 25
-    return t ? { parti: !!t.parti_le, rentre: !!t.rentre_le } : null; });
-  if (!po || !po.parti || !po.rentre) erreurs.push("heures de départ et de retour non enregistrées : " + JSON.stringify(po));
+    return t ? { parti: !!t.parti_le, rentre: !!t.rentre_le, km: [t.km_depart, t.km_retour] } : null; });
+  if (!po || !po.parti || !po.rentre || po.km.join() !== "120000,120065") erreurs.push("heures de départ et de retour non enregistrées : " + JSON.stringify(po));
   await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
   await tel.keyboard.press("Escape"); await tel.waitForTimeout(1200);
   // Retour au bureau : l'avancement remonte.
@@ -339,6 +348,8 @@ const erreurs = [];
   if (!/temps réel/.test(bt) || !/Par chauffeur/.test(bt)) erreurs.push("bilan : temps réel absent : " + bt.replace(/\s+/g, " ").slice(0, 600));
   const tr = await page.evaluate(() => { const t = TOURS.find((x) => x.rentre); return t && tempsTournee(t); });
   if (!tr || !tr.reel || tr.min !== 205) erreurs.push("temps réel de la tournée : " + JSON.stringify(tr));
+  const kr = await page.evaluate(() => { const t = TOURS.find((x) => x.rentre); return kmTournee(t); });
+  if (!kr.reel || kr.km !== 65 || !/au compteur/.test(bt) || !/Pas allé/.test(bt)) erreurs.push("km au compteur : " + JSON.stringify(kr));
   await clic('[data-act="bper"][data-p="sem"]'); await page.waitForSelector("text=Semaine du"); await shot("09c-bilan-semaine");
   if (!(await page.$(".bstats"))) erreurs.push("bilan de la semaine vide");
   await clic('[data-act="bper"][data-p="mois"]');

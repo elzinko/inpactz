@@ -116,6 +116,24 @@ select chauffeur_tournees(:'jeton')->'tournees'->0->'preuves' ? :'f1' as ok_preu
 select (chauffeur_pointer(:'jeton', :'t1', 'depart', now() - interval '3 hours')->>'parti_le')::timestamptz < now()
    and (chauffeur_pointer(:'jeton', :'t1', 'retour', now() + interval '5 hours')->>'rentre_le')::timestamptz <= now() as ok_pointage \gset
 \if :ok_pointage \else \echo 'ÉCHEC pointage départ et retour' \quit \endif
+reset role;
+update tournees set camion_id = (select id from camions where entreprise_id = :'ea' limit 1) where id = :'t1';
+set role anon;
+-- Compteur du camion : celui du retour jamais inférieur au départ, proposé ensuite comme dernier compteur connu.
+select (chauffeur_pointer(:'jeton', :'t1', 'depart', now() - interval '3 hours', 120000)->>'km_depart')::int = 120000 as ok_cpt \gset
+\if :ok_cpt \else \echo 'ÉCHEC compteur au départ' \quit \endif
+select essai(format('select chauffeur_pointer(%L, %L, ''retour'', now(), 119000)', :'jeton', :'t1')) <> 'ok' as ok_cpt_refus \gset
+\if :ok_cpt_refus \else \echo 'ÉCHEC compteur de retour inférieur accepté' \quit \endif
+select (chauffeur_pointer(:'jeton', :'t1', 'retour', now(), 120065)->>'km_retour')::int = 120065 as x \gset
+select (chauffeur_tournees(:'jeton')->'tournees'->0->'camion'->>'compteur')::int = 120065 and :'x' as ok_cpt_retour \gset
+\if :ok_cpt_retour \else \echo 'ÉCHEC compteur au retour ou dernier compteur connu' \quit \endif
+-- Étape sautée (« je n'y vais pas ») avec motif ; le motif disparaît si l'étape est finalement faite.
+select chauffeur_marquer(:'jeton', :'t1', :'f1', 'saute', null, 'Route barrée')->>:'f1' = 'saute' as x \gset
+select :'x' and chauffeur_tournees(:'jeton')->'tournees'->0->'motifs'->>:'f1' = 'Route barrée' as ok_saute \gset
+\if :ok_saute \else \echo 'ÉCHEC étape sautée' \quit \endif
+select chauffeur_marquer(:'jeton', :'t1', :'f1', 'ok', 1)->>:'f1' = 'ok' as x \gset
+select :'x' and not (chauffeur_tournees(:'jeton')->'tournees'->0->'motifs' ? :'f1') as ok_saute_reprise \gset
+\if :ok_saute_reprise \else \echo 'ÉCHEC reprise d''une étape sautée' \quit \endif
 select chauffeur_tournees(:'jeton')->'tournees'->0->>'rentre_le' is not null as ok_pointage_vu \gset
 \if :ok_pointage_vu \else \echo 'ÉCHEC pointage absent côté chauffeur' \quit \endif
 select chauffeur_pointer(:'jeton', :'t1', 'retour', null)->>'rentre_le' is null as ok_pointage_efface \gset

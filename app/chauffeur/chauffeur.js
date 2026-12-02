@@ -46,23 +46,27 @@ function tourView(){
  ${blocDepart(t)}
  <div class="seg" role="group" aria-label="Affichage"><button data-act="mode" data-m="un" aria-pressed="${S.mode==="un"}">Un par un</button><button data-act="mode" data-m="tout" aria-pressed="${S.mode==="tout"}">Parcours</button></div>`;
  if(S.mode==="tout")return `${head}
- <div class="between"><span class="mono small muted">${t.ids.length} CLIENTS${t.dech?" + DÉCHETTERIE":""} · ${nb(km(seq(t)))} KM</span><span class="mono small muted">${done} traité${done>1?"s":""} sur ${seq(t).length}</span></div>
+ <div class="between"><span class="mono small muted">${t.ids.length} CLIENTS${t.dech?" + DÉCHETTERIE":""} · ${nb(km(seqFaite(t)))} KM</span><span class="mono small muted">${done} traité${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
  <div class="map stick" style="height:260px">${mapSVG(seq(t),{h:260,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
- <ul class="steps">${seq(t).map((id,j)=>{const g=G(id),s=t.st[id];return `<li class="${j===i?"here":""}"><span class="k ${s==="ok"?"ok":s==="ko"?"bad":j===i?"cur":""}">${j+1}</span><button class="go" data-act="goto" data-i="${j}"><b>${esc(fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}</span></button><span class="qa"><button class="y" aria-label="Fait" aria-pressed="${s==="ok"}" data-act="mark" data-id="${id}" data-v="ok">${I.check}</button><button class="n" aria-label="Pas fait" aria-pressed="${s==="ko"}" data-act="mark" data-id="${id}" data-v="ko">${I.x}</button></span></li>`}).join("")}</ul>
+ <ul class="steps">${seq(t).map((id,j)=>{const g=G(id),s=t.st[id];return `<li class="${j===i?"here":""}"><span class="k ${stCl(s)||(j===i?"cur":"")}">${j+1}</span><button class="go" data-act="goto" data-i="${j}"><b>${esc(fullName(g))}</b><span>${s==="saute"?`<b>Pas allé</b>${t.motifs[id]?" · "+esc(t.motifs[id]):""} · `:""}${esc(g.adr)}, ${esc(g.ville)}</span></button><span class="qa"><button class="y" aria-label="Fait" aria-pressed="${s==="ok"}" data-act="mark" data-id="${id}" data-v="ok">${I.check}</button><button class="n" aria-label="Pas fait" aria-pressed="${s==="ko"}" data-act="mark" data-id="${id}" data-v="ko">${I.x}</button></span></li>`}).join("")}</ul>
  ${blocRetour(t)}
  <p class="note">Touchez un client pour le repérer sur la carte. « Un par un » ouvre sa fiche. ✓ et ✗ se corrigent à tout moment.</p>`;
  return `${head}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
  <div class="map" style="height:200px">${mapSVG(seq(t),{h:200,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
- <div class="stepcard ${st==="ok"?"ok":st==="ko"?"bad":""}">
-  ${f.isDech?`<span class="chip info" style="align-self:flex-start">${I.bin} Fin de tournée : déchetterie</span>`:""}<div class="between"><p class="who">${esc(f.nom)} ${esc(f.prenom)}</p>${st?`<span class="chip ${st==="ok"?"ok":"bad"}">${st==="ok"?"Fait":"Pas fait"}</span>`:""}</div>
+ <div class="stepcard ${stCl(st)}">
+  ${f.isDech?`<span class="chip info" style="align-self:flex-start">${I.bin} Fin de tournée : déchetterie</span>`:""}<div class="between"><p class="who">${esc(f.nom)} ${esc(f.prenom)}</p>${st?`<span class="chip ${stCl(st)}">${ST_LIB[st]}</span>`:""}</div>
+  ${st==="saute"?`<p class="small muted" style="margin:0">Vous n'y êtes pas allé${t.motifs[f.id]?` : ${esc(t.motifs[f.id])}`:""}. Touchez « Fait » ou « Pas fait » si vous y passez finalement.</p>`:""}
   ${(()=>{const p=passages(seq(t),t)[f.id],y=!f.isDech&&(TY(f.type_id)||TY(t.type));return p||y?`<span class="row small" style="gap:8px">${y?typeChip(y.id):""}${p?`<span class="muted">Arrivée prévue vers <b class="mono" style="color:var(--ink)">${hfr(p.arrivee)}</b></span>`:""}</span>`:""})()}
   <p class="lead" style="color:var(--ink)">${esc(f.adr)}<br>${esc(f.cp)} ${esc(f.ville)}</p>
   ${f.infos?`<div class="infos"><b>${f.isDech?"Horaires et consignes":"Infos"}</b>${esc(f.infos)}</div>`:""}
   <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${aPos(f)?f.lat+","+f.lon:encodeURIComponent([f.adr,f.cp,f.ville].join(" "))}&travelmode=driving" target="_blank" rel="noopener">${I.nav}Itinéraire</a></div>
   ${f.isDech?"":blocChamps(t,f)}
-  ${S.base12?blocPhoto(t,f.id):""}
+  ${st==="saute"?"":S.base12?blocPhoto(t,f.id):""}
+  ${t.pointe&&!st?S.saut===f.id?`<div class="saut"><label class="f">Pourquoi ? (facultatif)<input type="text" id="motif" maxlength="300" placeholder="ex. route barrée, client absent prévenu"></label>
+   <div class="row"><button class="btn" data-act="sautNon">Retour</button><button class="btn pri" data-act="sauter" data-id="${esc(f.id)}">Confirmer : je n'y vais pas</button></div></div>`
+   :`<button class="btn ghost sm" style="align-self:flex-start" data-act="sautOui" data-id="${esc(f.id)}">${I.next}Je n'y vais pas</button>`:""}
  </div>${i===seq(t).length-1||done===seq(t).length?blocRetour(t):""}`}
 /* ---------- champs du type : montrés, ou à remplir sur place ---------- */
 const fileDonnees=()=>{try{return JSON.parse(LS.get("ch-donnees")||"[]")}catch(e){return[]}};
@@ -82,21 +86,26 @@ async function viderDonnees(){if(envoiDonnees||!S.jeton||!sb)return;envoiDonnees
 /* ---------- départ et retour au dépôt ----------
    Heures réelles pointées par le chauffeur (servent au bilan). Hors réseau, le pointage attend sur le téléphone avec son heure. */
 const filePointages=()=>{try{return JSON.parse(LS.get("ch-pointages")||"[]")}catch(e){return[]}};
-const pointagesEnAttente=tid=>{const o={};filePointages().filter(x=>x.t===tid).forEach(x=>o[x.q==="depart"?"parti":"rentre"]=x.le);return o};
-function pointer(t,q,le){t[q==="depart"?"parti":"rentre"]=le;const f=filePointages().filter(x=>!(x.t===t.id&&x.q===q));f.push({t:t.id,q,le});LS.set("ch-pointages",JSON.stringify(f));viderPointages().then(render)}
+const pointagesEnAttente=tid=>{const o={};filePointages().filter(x=>x.t===tid).forEach(x=>{const d=x.q==="depart";o[d?"parti":"rentre"]=x.le;if(!x.le)o[d?"kmDep":"kmRet"]=null;else if(x.km!=null)o[d?"kmDep":"kmRet"]=x.km});return o};
+function pointer(t,q,le,km){const d=q==="depart";t[d?"parti":"rentre"]=le;if(!le)t[d?"kmDep":"kmRet"]=null;else if(km!=null)t[d?"kmDep":"kmRet"]=km;
+ const f=filePointages().filter(x=>!(x.t===t.id&&x.q===q));f.push({t:t.id,q,le,km:le?t[d?"kmDep":"kmRet"]:null});LS.set("ch-pointages",JSON.stringify(f));viderPointages().then(render)}
 let envoiPointages=false;
 async function viderPointages(){if(envoiPointages||!S.jeton||!sb)return;envoiPointages=true;
- try{for(const x of filePointages()){const {error}=await sb.rpc("chauffeur_pointer",{p_jeton:S.jeton,p_tournee:x.t,p_quoi:x.q,p_quand:x.le});
+ try{for(const x of filePointages()){const {error}=await sb.rpc("chauffeur_pointer",{p_jeton:S.jeton,p_tournee:x.t,p_quoi:x.q,p_quand:x.le,p_compteur:x.km??null});
    if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;if(error)console.warn(error);
    LS.set("ch-pointages",JSON.stringify(filePointages().filter(y=>!(y.t===x.t&&y.q===x.q&&y.le===x.le))))}}
  finally{envoiPointages=false}}
 const enAttenteP=(t,q)=>filePointages().some(x=>x.t===t.id&&x.q===q);
+const champCompteur=(q,val,ph)=>`<label class="f compteur">Compteur du camion (km)<input type="text" inputmode="numeric" id="cpt-${q}" value="${val!=null?val:""}" placeholder="${ph!=null?"au moins "+ph:"ex. 123456"}" autocomplete="off"></label>`;
 function blocDepart(t){if(!t.pointe)return"";
- if(t.parti)return `<p class="small muted pointage">${I.clock}Parti du dépôt à <b>${heureDe(t.parti)}</b>${enAttenteP(t,"depart")?" · en attente d'envoi":""}</p>`;
- return `<div class="pointer"><span>${I.truck}<span><b>Au départ du dépôt</b><br><span class="small muted">L'heure est notée pour le bilan.</span></span></span><button class="btn pri" data-act="pointer" data-q="depart">Je pars</button></div>`}
+ if(t.parti)return `<p class="small muted pointage">${I.clock}<span>Parti du dépôt à <b>${heureDe(t.parti)}</b>${t.kmDep!=null?` · compteur <b>${nb(t.kmDep)} km</b>`:""}${enAttenteP(t,"depart")?" · en attente d'envoi":""}</span></p>
+  ${t.kmDep==null&&!t.rentre?`<div class="pointer petit">${champCompteur("depart",t.compteur,null)}<button class="btn" data-act="pointer" data-q="depart">Noter</button></div>`:""}`;
+ return `<div class="pointer"><span>${I.truck}<span><b>Au départ du dépôt</b><br><span class="small muted">L'heure et le compteur sont notés pour le bilan.</span></span></span>
+  <div class="pointer-f">${champCompteur("depart",t.compteur,null)}<button class="btn pri" data-act="pointer" data-q="depart">Je pars</button></div></div>`}
 function blocRetour(t){if(!t.pointe)return"";
- if(t.rentre)return `<div class="pointer fait"><span>${I.check}<span><b>Rentré au dépôt à ${heureDe(t.rentre)}</b>${tempsReel(t)?`<br><span class="small muted">Tournée faite en ${fdur(tempsReel(t))}</span>`:""}${enAttenteP(t,"retour")?`<br><span class="small muted">En attente d'envoi</span>`:""}</span></span><button class="btn ghost sm" data-act="pointer" data-q="retour" data-v="0">Annuler</button></div>`;
- return `<div class="pointer"><span>${I.truck}<span><b>Retour au dépôt</b><br><span class="small muted">Touchez en arrivant : l'heure est notée.</span></span></span><button class="btn pri" data-act="pointer" data-q="retour">Je suis rentré</button></div>`}
+ if(t.rentre)return `<div class="pointer fait"><span>${I.check}<span><b>Rentré au dépôt à ${heureDe(t.rentre)}</b>${tempsReel(t)||kmReel(t)!=null?`<br><span class="small muted">Tournée faite${tempsReel(t)?` en ${fdur(tempsReel(t))}`:""}${kmReel(t)!=null?`, ${nb(kmReel(t))} km au compteur`:""}</span>`:""}${enAttenteP(t,"retour")?`<br><span class="small muted">En attente d'envoi</span>`:""}</span></span><button class="btn ghost sm" data-act="pointer" data-q="retour" data-v="0">Annuler</button></div>`;
+ return `<div class="pointer"><span>${I.truck}<span><b>Retour au dépôt</b><br><span class="small muted">Touchez en arrivant : l'heure et le compteur sont notés.</span></span></span>
+  <div class="pointer-f">${champCompteur("retour",null,t.kmDep)}<button class="btn pri" data-act="pointer" data-q="retour">Je suis rentré</button></div></div>`}
 
 /* ---------- photo de preuve ----------
    Prise au passage, réduite et horodatée sur l'image, puis envoyée ; hors réseau, elle attend sur le téléphone. */
@@ -143,7 +152,7 @@ function appliquer(d){
   const cam=x.camion?{id:"k"+x.id,nom:x.camion.nom,desc:x.camion.descr}:null;if(cam)CAM.push(cam);
   const eq=(x.equipiers||[]).map((n,i)=>{const e={id:`e${i}-${x.id}`,nom:n};EQ.push(e);return e.id});retenirTrace(x.trace);
   const a=anc.get(x.id),st={...(x.statuts||{}),...attente(x.id)};
-  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
+  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,kmDep:x.km_depart??null,kmRet:x.km_retour??null,compteur:x.camion&&x.camion.compteur||null,motifs:{...(x.motifs||{}),...motifsEnAttente(x.id)},...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
  F=[...fm.values()];fileDonnees().forEach(x=>{const f=F.find(y=>y.id===x.f);if(f)f.donnees={...(f.donnees||{}),...x.d}});DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
 async function charger(){if(!S.jeton||!sb)return;
  const {data,error}=await sb.rpc("chauffeur_tournees",{p_jeton:S.jeton});
@@ -156,9 +165,10 @@ function deconnecter(){if(S.jeton&&sb)sb.rpc("chauffeur_deconnexion",{p_jeton:S.
 /* Marquages en attente (hors connexion) : renvoyés dès que le réseau revient. */
 const fileAttente=()=>{try{return JSON.parse(LS.get("ch-file")||"[]")}catch(e){return[]}};
 function attente(tid){const o={};fileAttente().filter(x=>x.t===tid&&x.a).forEach(x=>{if(x.v)o[x.a]=x.v;else delete o[x.a]});return o}
+function motifsEnAttente(tid){const o={};fileAttente().filter(x=>x.t===tid&&x.a).forEach(x=>{if(x.v==="saute"&&x.m)o[x.a]=x.m;else delete o[x.a]});return o}
 let envoi=false;
 async function vider(){if(envoi||!S.jeton)return;envoi=true;try{let f=fileAttente();
- while(f.length){const x=f[0];const {error}=await sb.rpc("chauffeur_marquer",{p_jeton:S.jeton,p_tournee:x.t,p_arret:x.a||null,p_valeur:x.v||"",p_etape:x.e??null});
+ while(f.length){const x=f[0];const {error}=await sb.rpc("chauffeur_marquer",{p_jeton:S.jeton,p_tournee:x.t,p_arret:x.a||null,p_valeur:x.v||"",p_etape:x.e??null,...(x.v==="saute"?{p_motif:x.m||null}:{})});
   if(error){if(!navigator.onLine||/fetch|network/i.test(error.message))break;console.warn(error)}
   f=fileAttente().slice(1);LS.set("ch-file",JSON.stringify(f))}}finally{envoi=false}}
 function pousser(x){const f=fileAttente();if(x.a==null){const k=f.findIndex(y=>y.t===x.t&&y.a==null);if(k>=0)f.splice(k,1)}f.push(x);LS.set("ch-file",JSON.stringify(f));vider()}
@@ -190,10 +200,20 @@ document.addEventListener("click",async e=>{
   case "saveDonnees":{const f=G(el.dataset.id);if(!f)return;const d={};champsDe(f.type_id).filter(c=>c.qui==="remplit").forEach(c=>{const v=lireChamp(c,"cx-");if(v!==undefined)d[c.id]=vide(v)?null:v});
    f.donnees={...(f.donnees||{}),...d};const q=fileDonnees().filter(x=>x.f!==f.id);q.push({t:t.id,f:f.id,d:{...(q.find(x=>x.f===f.id)||{}).d,...d},le:Date.now()});LS.set("ch-donnees",JSON.stringify(q));
    toast(navigator.onLine?"Enregistré":"Gardé sur le téléphone : envoi au retour du réseau");render();viderDonnees().then(render);break}
-  case "pointer":{const q=el.dataset.q,le=el.dataset.v==="0"?null:new Date().toISOString();pointer(t,q,le);
-   toast(!le?(q==="retour"?"Retour annulé":"Départ annulé"):q==="retour"?`Retour au dépôt noté à ${heureDe(le)}`:`Départ noté à ${heureDe(le)}`);render();break}
+  case "pointer":{const q=el.dataset.q,efface=el.dataset.v==="0",champ=$("#cpt-"+q);let k=null;
+   if(champ&&champ.value.trim()!==""){k=Math.round(+champ.value.replace(/\s/g,"").replace(",","."));if(!Number.isFinite(k)||k<0||k>9999999){toast("Compteur illisible.");champ.focus();return}}
+   if(k!=null&&q==="retour"&&t.kmDep!=null&&k<t.kmDep){toast(`Le compteur au retour doit être au moins celui du départ (${nb(t.kmDep)} km).`,4500);champ.focus();return}
+   if(k!=null&&q==="depart"&&t.kmRet!=null&&k>t.kmRet){toast(`Le compteur au départ dépasse celui du retour (${nb(t.kmRet)} km).`,4500);champ.focus();return}
+   const deja=q==="depart"?t.parti:t.rentre,le=efface?null:(deja||new Date().toISOString());pointer(t,q,le,efface?null:k);
+   toast(efface?(q==="retour"?"Retour annulé":"Départ annulé"):deja?"Compteur noté":q==="retour"?`Retour au dépôt noté à ${heureDe(le)}`:`Départ noté à ${heureDe(le)}`);render();break}
+  case "sautOui":S.saut=el.dataset.id;render();setTimeout(()=>$("#motif")?.focus(),0);break;
+  case "sautNon":S.saut=null;render();break;
+  case "sauter":{const id=el.dataset.id,m=($("#motif")?.value||"").trim();S.saut=null;if(t.pointe&&!t.parti)pointer(t,"depart",new Date().toISOString());
+   t.st[id]="saute";if(m)t.motifs[id]=m;else delete t.motifs[id];Suivi.evenement("arret_marque",{resultat:"saute"});
+   const nx=seq(t).findIndex((x,j)=>j>t.i&&!t.st[x]);if(nx>=0)t.i=nx;else if(t.i<seq(t).length-1)t.i++;
+   pousser({t:t.id,a:id,v:"saute",e:t.i,m:m||null});toast(nx>=0?"Étape passée. Direction l'étape suivante":"Étape passée");render();scrollTo({top:0,behavior:"smooth"});break}
   case "mark":{const id=el.dataset.id,v=el.dataset.v,adv=!!el.dataset.adv;if(t.pointe&&!t.parti)pointer(t,"depart",new Date().toISOString());  // 1re étape traitée sans départ pointé
-   if(t.st[id]===v&&!adv)delete t.st[id];else{t.st[id]=v;Suivi.evenement("arret_marque",{resultat:v})}
+   if(t.st[id]===v&&!adv)delete t.st[id];else{t.st[id]=v;Suivi.evenement("arret_marque",{resultat:v})}delete t.motifs[id];
    if(adv&&t.i<seq(t).length-1){t.i++;toast(v==="ok"?"Fait. Étape suivante":"Pas fait. Étape suivante")}
    else if(adv&&Object.keys(t.st).length===seq(t).length)toast("Toutes les étapes sont traitées");
    pousser({t:t.id,a:id,v:t.st[id]||"",e:t.i});render();break}
