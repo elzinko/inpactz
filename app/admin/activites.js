@@ -63,6 +63,7 @@ function lireChampsType(){const cs=S.form.champs||[];cs.forEach((c,k)=>{const v=
 function lireType(){lireChampsType();const y=S.form;y.nom=$("#y-nom").value.trim();y.descr=$("#y-descr").value.trim();y.duree=Math.max(0,Math.min(600,Math.round(+$("#y-duree").value||0)));y.couleur=$("#y-couleur").value||y.couleur}
 async function enregistrerType(y,msg){await enr(async()=>{await sauver("types_intervention",y);const ex=TY(y.id);if(ex)Object.assign(ex,y);else TYPES.push({...y});S.panel=null},msg)}
 async function actionActivites(a,el){
+ if(await actionModeles(a,el))return true;
  switch(a){
   case "newType":S.form={id:uid(),nom:"",descr:"",couleur:COULEURS[TYPES.length%COULEURS.length],duree:ARRET_MIN,archive:false,ordre:TYPES.length,champs:[]};S.panel="type";render();setTimeout(()=>$("#y-nom")?.focus(),0);return true;
   case "yCoul":lireType();S.form.couleur=el.dataset.c;render();return true;
@@ -151,3 +152,50 @@ function bilanCsv(){const m=S.bmois,ts=TOURS.filter(t=>t.date&&t.date.slice(0,7)
  const l=[["Date","Tournée","Type","Chauffeur","Camion","Arrêts","Faits","Pas faits","km","Minutes","CO2 kg","km économisés","Photos"]];
  ts.forEach(t=>{const s=seq(t),k=km(s);l.push([t.date,tName(t),TY(t.type)?.nom||"",CHn(t.ch),CAMn(t.cam),t.ids.length,t.ids.filter(i=>t.st[i]==="ok").length,t.ids.filter(i=>t.st[i]==="ko").length,n(k),Math.round(duree(s,t)),n(k*co2Km(t)),n(t.gain||0),PREUVES.filter(p=>p.tournee_id===t.id).length])});
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+l.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv"}));a.download=`bilan-${m}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+/* ---------- tournées types ----------
+   Une tournée type est une tournée gardée comme modèle (colonne modele = son nom), jamais datée ni envoyée.
+   « Lancer une tournée » en crée une copie neuve (mêmes clients, ordre, camion, équipe), que l'on date et ajuste. */
+const nomModele=t=>t.modele||"Tournée type";
+function boutonsModeles(){if(!MODELES.length)return"";
+ return MODELES.map(m=>`<button class="fitem tadd" data-act="lancerModele" data-id="${m.id}" title="Crée une tournée ce jour d'après la tournée type">${I.route}<span>Lancer « ${esc(nomModele(m))} »</span></button>`).join("")}
+function carteModeles(){if(!BASE_0012)return"";
+ return `<div class="card"><div class="between"><h3>Tournées types</h3><button class="btn ghost sm" data-act="newModele">${I.plus}Nouvelle tournée type</button></div>
+ ${MODELES.length?`<ul class="unp">${MODELES.map(m=>`<li><button class="go" data-modele="${m.id}">${typeChip(m.type,true)} <b>${esc(nomModele(m))}</b><span>${m.ids.length} client${m.ids.length>1?"s":""}${m.cam?" · "+esc(CAMn(m.cam)):""}${m.ch?" · "+esc(CHn(m.ch)):""}</span></button><button class="btn sm" data-act="lancerModele" data-id="${m.id}">${I.route}Lancer</button></li>`).join("")}</ul>`
+ :`<p class="small muted">Une tournée que vous refaites souvent (mêmes points, même ordre) ? Gardez-la comme tournée type, puis relancez-la en un geste autant de fois que nécessaire.</p>`}</div>`}
+async function enregistrerModele(d){const sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);let ids=ordreCourant(d,sel);const cle=sel.slice().sort().join()+"|"+d.dech+"|"+d.cam;
+ if(MODELES.some(m=>m.id!==d.id&&m.modele.toLowerCase()===d.modele.toLowerCase())){toast("Une tournée type porte déjà ce nom.");return}
+ await enr(async()=>{let trace=d.trace||[];
+  if(horsLigne())trace=[];else if(d.cle!==cle||!trace.length){if(d.manuel)trace=await tracerOrdre(ids,d.dech,d.cam);else{const r=await calculerTournee(sel,d.dech,d.cam);ids=r.ordre;trace=r.trace}}
+  const ex=d.id&&MODELES.find(m=>m.id===d.id);
+  const n={...(ex||{id:uid()}),st:{},i:0,imp:null,nom:"",modele:d.modele,type:d.type||"",depart:d.depart||"",gain:null,cam:d.cam,date:"",ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:false,prog:""};
+  await sauver("tournees",n);if(ex)Object.assign(ex,n);else MODELES.push(n);MODELES.sort((a,b)=>a.modele.localeCompare(b.modele,"fr"));
+  S.view="tournees";S.back=null;S.td=null;Suivi.evenement("tournee_type_enregistree",{arrets:ids.length})},"Tournée type enregistrée");scrollTo({top:0})}
+function lancerModele(m){const pl=S.view==="planning";
+ S.td={id:null,nom:"",modele:"",estModele:false,depuis:nomModele(m),type:m.type||"",depart:m.depart||"",cam:m.cam||"",date:pl?S.pday:"",ch:m.ch||"",eq:[...(m.eq||[])],dech:m.dech||"",dechAuto:false,
+  sel:new Set(m.ids.filter(G)),ord:m.ids.filter(G),trace:m.trace,manuel:true,cle:m.ids.filter(G).slice().sort().join()+"|"+(m.dech||"")+"|"+(m.cam||"")+"|"+m.ids.filter(G).join()};
+ S.back=pl?"planning":"tournees";S.tpq="";S.tpy="";S.view="tedit";S.panel=null;render();scrollTo({top:0});
+ toast(pl?`Tournée prête pour le ${fdate(S.pday)} : vérifiez puis enregistrez`:"Tournée prête : choisissez le jour puis enregistrez",4000)}
+async function actionModeles(a,el){
+ switch(a){
+  case "lancerModele":{if(S.view==="tedit"&&S.td&&S.td.estModele)readTd();const m=MODELES.find(x=>x.id===el.dataset.id);if(!m)return true;
+   if(S.view==="tedit")S.view="tournees";lancerModele(m);return true}
+  case "versModele":{readTd();const d=S.td;S.td={...d,id:null,estModele:true,modele:"",depuis:"",date:"",sel:new Set(d.sel),ord:[...(d.ord||[])],trace:d.trace,manuel:true};S.back="tournees";render();scrollTo({top:0});setTimeout(()=>$("#td-modele")?.focus(),0);toast("Donnez-lui un nom puis enregistrez la tournée type",4000);return true}
+  case "newModele":S.view="tournees";openTourEditor(null);Object.assign(S.td,{estModele:true,modele:"",date:""});render();scrollTo({top:0});setTimeout(()=>$("#td-modele")?.focus(),0);return true;
+ }
+ return false}
+
+/* ---------- choix rapide du type ---------- */
+// Fiche : un bouton par type actif (le type choisi est gardé dans un champ caché lu par readPanel).
+const puceTypes=cur=>`<input type="hidden" id="p-type_id" value="${esc(cur)}"><div class="row typuces" role="radiogroup" aria-label="Type d'intervention">${typesActifs(cur).map(y=>`<button type="button" class="btn ghost sm${y.id===cur?" on":""}" role="radio" aria-checked="${y.id===cur}" data-act="ficheType" data-id="${y.id}">${typeChip(y.id,true)}${esc(y.nom)}</button>`).join("")}${cur?`<button type="button" class="btn ghost sm" data-act="ficheType" data-id="">Aucun</button>`:""}</div>`;
+// Éditeur de tournée : clients filtrés par la recherche et le type, fiches du type de la tournée d'abord.
+function listePick(d){const q=S.tpq.toLowerCase(),ty=S.tpy&&TY(S.tpy)?S.tpy:"";
+ const l=F.filter(f=>(!q||(fullName(f)+" "+f.ville+" "+f.adr).toLowerCase().includes(q))&&(!ty||f.type_id===ty));
+ if(d.type)l.sort((a,b)=>(b.type_id===d.type)-(a.type_id===d.type));return l}
+function filtrePick(list,d){const ty=TYPES.filter(y=>!y.archive&&F.some(f=>f.type_id===y.id)),rest=list.filter(f=>!d.sel.has(f.id)).length;
+ return `${ty.length>1?`<div class="row typuces">${ty.map(y=>`<button class="btn ghost sm${S.tpy===y.id?" on":""}" data-act="tpy" data-id="${y.id}" aria-pressed="${S.tpy===y.id}">${typeChip(y.id,true)}${esc(y.nom)}</button>`).join("")}</div>`:""}
+ ${(S.tpq||S.tpy)&&rest?`<button class="btn sm" style="align-self:flex-start" data-act="pickAll">${I.plus}Ajouter les ${rest} client${rest>1?"s":""} affiché${rest>1?"s":""}</button>`:""}`}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||!COMPTE)return;const a=b.dataset.act;
+ if(a==="ficheType"&&S.panel==="fiche"){readPanel();S.form.type_id=b.dataset.id;render()}
+ else if(a==="tpy"&&S.td){readTd();S.tpy=S.tpy===b.dataset.id?"":b.dataset.id;const y=scrollY;render();scrollTo({top:y})}
+ else if(a==="pickAll"&&S.td){readTd();const d=S.td;listePick(d).forEach(f=>d.sel.add(f.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date);recalculer();const y=scrollY;render();scrollTo({top:y})}});

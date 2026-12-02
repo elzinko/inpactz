@@ -201,8 +201,8 @@ const erreurs = [];
   if (chs.join() !== "Volume estimé:nombre:voit::m³,Logement:choix:voit:Maison|Immeuble|Garage:,Enlevé:nombre:remplit::m³,Code interne:texte:bureau::") erreurs.push("champs du type : " + JSON.stringify(chs));
   // Fiche du 1er arrêt de la tournée envoyée : type Collecte et ses champs.
   const f1 = await page.evaluate(() => TOURS.find((t) => t.envoyee).ids[0]);
-  await clic('.side [data-nav="fiches"]'); await page.click(`tr[data-row="${f1}"]`); await page.waitForSelector("#p-type_id");
-  await page.selectOption("#p-type_id", { label: "Collecte" }); await page.waitForSelector("#champs-fiche");
+  await clic('.side [data-nav="fiches"]'); await page.click(`tr[data-row="${f1}"]`); await page.waitForSelector("#p-type_id", { state: "attached" });
+  await page.click('[data-act="ficheType"]:has-text("Collecte")'); await page.waitForSelector("#champs-fiche");
   const ids = await page.evaluate(() => Object.fromEntries(TYPES.find((y) => y.nom === "Collecte").champs.map((c) => [c.libelle, c.id])));
   await page.fill(`#px-${ids["Volume estimé"]}`, "3,5"); await page.selectOption(`#px-${ids["Logement"]}`, "Maison"); await page.fill(`#px-${ids["Code interne"]}`, "SECRET-INTERNE");
   await shot("07f-fiche-champs"); await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
@@ -211,6 +211,25 @@ const erreurs = [];
   // Lecture d'un document : les champs du type sont remplis d'après leurs intitulés.
   const luC = await page.evaluate(() => champsDepuisTexte("Nom : FLORES\nVolume estimé 3,00\nLogement : maison\nCode interne : AB12", TYPES.find((y) => y.nom === "Collecte").champs));
   if (luC[ids["Volume estimé"]] !== 3 || luC[ids["Logement"]] !== "Maison" || luC[ids["Code interne"]] !== "AB12") erreurs.push("lecture des champs : " + JSON.stringify(luC));
+  await clic('.side [data-nav="compte"]'); await page.waitForSelector("#types");
+  // Tournée type : gardée depuis la tournée envoyée, puis relancée (Tournées et Planning) autant de fois que voulu.
+  await clic('.side [data-nav="tournees"]'); const t0 = await page.evaluate(() => TOURS.find((t) => t.envoyee));
+  await page.click(`tr[data-tour="${t0.id}"]`); await clic('[data-act="versModele"]'); await page.waitForSelector("#td-modele");
+  await page.fill("#td-modele", "Bacs secteur nord"); await shot("05d-tournee-type"); await clic('[data-act="saveTour"]');
+  await page.waitForSelector("text=Tournée type enregistrée", { timeout: 60000 }); await page.waitForSelector('[data-modele]');
+  const mo = await page.evaluate(() => ({ n: MODELES.length, nom: MODELES[0].modele, ids: MODELES[0].ids.join(), date: MODELES[0].date, tours: TOURS.length, base: JSON.parse(localStorage.getItem("fake-db")).tournees.filter((t) => t.modele).length }));
+  if (mo.n !== 1 || mo.nom !== "Bacs secteur nord" || mo.ids !== t0.ids.join() || mo.date || mo.base !== 1) erreurs.push("tournée type : " + JSON.stringify(mo));
+  await shot("05e-tournees-types"); await clic('.unp [data-act="lancerModele"]'); await page.waitForSelector("#td-date");
+  const lz = await page.evaluate(() => ({ sel: S.td.sel.size, id: S.td.id, modele: !!S.td.estModele, cam: S.td.cam === MODELES[0].cam }));
+  if (lz.sel !== t0.ids.length || lz.id || lz.modele || !lz.cam) erreurs.push("lancer une tournée type : " + JSON.stringify(lz));
+  const dem = await page.evaluate(() => addDays(dateLocale(), 1)); await page.fill("#td-date", dem); await page.dispatchEvent("#td-date", "change");
+  await clic('[data-act="saveTour"][data-s="0"]'); await page.waitForSelector("text=Tournée enregistrée", { timeout: 60000 });
+  const lc = await page.evaluate((d) => { const n = TOURS.filter((t) => t.date === d); return { n: n.length, ids: n[0] && n[0].ids.join(), modele: n[0] && n[0].modele, mod: MODELES.length }; }, dem);
+  if (lc.n !== 1 || lc.ids !== t0.ids.join() || lc.modele || lc.mod !== 1) erreurs.push("tournée lancée : " + JSON.stringify(lc));
+  await clic('.side [data-nav="planning"]'); await clic(`[data-act="pday"][data-d="${dem}"]`).catch(() => {});
+  await page.waitForSelector('.pgrid [data-act="lancerModele"]'); await clic('.pgrid [data-act="lancerModele"]'); await page.waitForSelector("#td-date");
+  if ((await page.evaluate(() => S.td.date)) !== dem) erreurs.push("lancer depuis le Planning : jour non repris");
+  await clic('[data-nav="planning"]');
   await clic('.side [data-nav="compte"]'); await page.waitForSelector("#types");
   if (ty.n !== 3 || ty.base !== 3 || ty.arch.join() !== "Ancien" || !ty.noms.includes("Livraison de bacs") || ty.col !== "#1f9d6b" || ty.duree !== 12) erreurs.push("types d'intervention : " + JSON.stringify(ty));
   // Gabarit propre à chaque camion.

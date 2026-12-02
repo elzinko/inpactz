@@ -37,6 +37,8 @@ alter table public.fiches add column if not exists type_id uuid references publi
 alter table public.tournees add column if not exists type_id uuid references public.types_intervention on delete set null;
 -- Heure de départ du dépôt (« 07:30 ») : sert à vérifier les horaires d'ouverture à l'heure d'arrivée prévue.
 alter table public.tournees add column if not exists depart text not null default '' check (depart = '' or depart ~ '^[0-2][0-9]:[0-5][0-9]$');
+-- Tournée type (modèle relancé à la demande, jamais envoyée) : son nom ; vide pour une tournée normale.
+alter table public.tournees add column if not exists modele text not null default '';
 -- Kilomètres économisés par l'ordre calculé, par rapport à l'ordre de saisie (bilan mensuel).
 alter table public.tournees add column if not exists gain_km double precision;
 

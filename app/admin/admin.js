@@ -65,7 +65,7 @@ function panel(){
   ${f._photo?`<p class="note">Lu sur « ${esc(f._src||"le fichier")} »${S.file.length?` · encore ${S.file.length} fiche${S.file.length>1?"s":""} à vérifier après celle-ci`:""}. Vérifiez les champs surlignés.</p>${f._texte?`<details class="small"><summary>Texte lu sur le document</summary><pre style="white-space:pre-wrap;font:.75rem var(--f-mono);max-height:180px;overflow:auto">${esc(f._texte)}</pre></details>`:""}`:""}
   ${(()=>{const k=cleTel(f.tel),o=k.length>=9&&F.find(x=>x.id!==f.id&&cleTel(x.tel)===k);return o?`<p class="note">Une fiche existe déjà avec ce téléphone : <b>${esc(fullName(o))}</b>, ${esc(o.adr)} ${esc(o.ville)}. <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useExisting" data-id="${o.id}">Mettre à jour cette fiche</button></p>`:""})()}
   <div class="card"><h3>Identité</h3><div class="grid2">${fld("nom","Nom")}${fld("prenom","Prénom")}</div></div>
-  ${TYPES.length?`<div class="card"><h3>Type d'intervention</h3><select id="p-type_id" aria-label="Type d'intervention">${optionsTypes(f.type_id||"")}</select></div>`:""}
+  ${TYPES.length?`<div class="card"><h3>Type d'intervention</h3>${puceTypes(f.type_id||"")}</div>`:""}
   ${carteChamps(f)}
   <div class="card"><h3>Contact</h3><div class="grid2">${fld("tel","Téléphone","tel","06 12 34 56 78")}${fld("email","E-mail","email","facultatif")}</div></div>
   <div class="card"><h3>Adresse</h3>${fld("adr","N° et rue").replace("<input ",'<input data-adr="p" ')}<div class="grid2">${fld("cp","Code postal")}${fld("ville","Commune")}</div>
@@ -118,7 +118,7 @@ function planning(){
   <span class="crew">${I.users}<span><b>${esc(CHn(t.ch))}</b>${t.eq&&t.eq.length?" + "+t.eq.map(PN).map(esc).join(", "):' <span class="chip warn">sans équipier</span>'}</span></span>
   <span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km · ${fdur(duree(seq(t)))}${t.dech?" · "+esc(D(t.dech).nom.replace("Déchetterie de ","Déch. ")):""}</span>
   ${t.prog&&!partie(t)?`<span class="crew" style="color:var(--warn)">${I.clock}Envoi programmé : ${PROG[t.prog].toLowerCase()}</span>`:""}${partie(t)?progBar(t):""}</button>`}).join("")}
-  <button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button></div>
+  <button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button>${past?"":boutonsModeles()}</div>
  ${unp.length&&!past?`<div class="card"><div class="between"><h3>À planifier</h3><span class="chip">${unp.length}</span></div><p class="small muted">Tournées prêtes, sans date. Ajoutez-les à ce jour.</p>
   <ul class="unp">${unp.map(t=>`<li><button class="go" data-tour="${t.id}"><b>${esc(tName(t))}</b><span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km${t.cam?" · "+esc(CAMn(t.cam)):""}${t.ch?" · "+esc(CHn(t.ch)):""}</span></button><button class="btn sm" data-act="planOn" data-id="${t.id}">${I.plus}${fdate(d)}</button></li>`).join("")}</ul></div>`:""}
  ${iss.length?`<div class="card warnc"><h3>${I.warn}À vérifier</h3><ul>${iss.map(x=>`<li>${x}</li>`).join("")}</ul></div>`:""}
@@ -128,7 +128,7 @@ function planning(){
   <div class="seg" role="group" aria-label="Quand envoyer">${modes.map(([k,l])=>`<button data-act="pmode" data-m="${k}" aria-pressed="${S.pmode===k}">${l}</button>`).join("")}</div>
   <div class="row"><button class="btn pri" data-act="launchDay">${S.pmode==="now"?`Envoyer ${rdy} tournée${rdy>1?"s":""}`:`Programmer ${rdy} tournée${rdy>1?"s":""}`}</button>${prog.length?`<button class="btn ghost" data-act="unprog">Annuler la programmation</button>`:""}</div>`
   :`<p class="small muted">Toutes les tournées du jour sont envoyées.</p>`}</div>`}`
- :`<p class="small muted">Aucune tournée ce jour.</p><div class="pgrid"><button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button></div>${unp.length&&!past?`<div class="card"><div class="between"><h3>À planifier</h3><span class="chip">${unp.length}</span></div><ul class="unp">${unp.map(t=>`<li><button class="go" data-tour="${t.id}"><b>${esc(tName(t))}</b><span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km</span></button><button class="btn sm" data-act="planOn" data-id="${t.id}">${I.plus}${fdate(d)}</button></li>`).join("")}</ul></div>`:""}`}`}
+ :`<p class="small muted">Aucune tournée ce jour.</p><div class="pgrid"><button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button>${past?"":boutonsModeles()}</div>${unp.length&&!past?`<div class="card"><div class="between"><h3>À planifier</h3><span class="chip">${unp.length}</span></div><ul class="unp">${unp.map(t=>`<li><button class="go" data-tour="${t.id}"><b>${esc(tName(t))}</b><span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km</span></button><button class="btn sm" data-act="planOn" data-id="${t.id}">${I.plus}${fdate(d)}</button></li>`).join("")}</ul></div>`:""}`}`}
 /** État d'import d'une tournée : envoi des photos, lecture en attente (aucun Itinerez ouvert), lecture en cours. */
 const importEnCours=t=>!!(t&&t.imp);
 function importChip(t){const m=t.imp;if(!m)return"";const n=`${m.fait||0}/${m.total||"?"}`,frais=Date.now()-Date.parse(m.maj||0)<3*60000;
@@ -140,7 +140,7 @@ function tournees(){
  const rows=TOURS.filter(t=>(!q||(tName(t)+" "+CAMn(t.cam)+" "+equipe(t).join(" ")+" "+t.ids.map(i=>G(i)?fullName(G(i)):"").join(" ")).toLowerCase().includes(q))&&(!S.tch||t.ch===S.tch)&&(!S.tcam||t.cam===S.tcam)&&(!S.tst||statut(t)[0]===S.tst)).sort((a,b)=>(!a.date?-1:!b.date?1:b.date.localeCompare(a.date)));
  const nf=[S.tch,S.tcam,S.tst].filter(Boolean).length;
  return `<div class="head"><div><h2>Tournées</h2><p class="lead small">${TOURS.length} tournées, dont ${TOURS.filter(t=>!t.date).length} pas encore planifiées. Une tournée se crée sans date et se pose sur un jour dans le Planning.</p></div><button class="btn pri" data-act="newTour">${I.plus}Nouvelle tournée</button></div>
- ${chargeCarte()}
+ ${chargeCarte()}${carteModeles()}
  <div class="tool"><div class="search">${I.search}<input type="search" id="tq" placeholder="Commune, chauffeur, camion, client…" value="${esc(S.tq)}" autocomplete="off"></div>
  <div class="fwrap"><button class="btn ${nf?"on":""}" data-act="tfilt" aria-expanded="${!!S.tfo}">${I.sort}Filtres${nf?`<span class="badge">${nf}</span>`:""}</button>
  ${S.tfo?`<div class="fpop"><label class="f">Chauffeur<select id="tch"><option value="">Tous</option>${CH.map(c=>`<option value="${c.id}" ${S.tch===c.id?"selected":""}>${esc(c.nom)}</option>`).join("")}</select></label>
@@ -153,20 +153,24 @@ function tournees(){
 const busy=(pid,d)=>d.date&&TOURS.find(t=>t.id!==d.id&&t.date===d.date&&(t.ch===pid||(t.eq||[]).includes(pid)));
 const busyCam=(cid,d)=>cid&&d.date&&TOURS.find(t=>t.id!==d.id&&t.date===d.date&&t.cam===cid);
 function tedit(){
- const d=S.td,old=d.id&&T(d.id),sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id),ord=ordreCourant(d,sel),full=sel.length&&d.dech&&D(d.dech)?[...ord,"D:"+d.dech]:ord;
+ const d=S.td,old=d.id&&(T(d.id)||MODELES.find(x=>x.id===d.id)),sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id),ord=ordreCourant(d,sel),full=sel.length&&d.dech&&D(d.dech)?[...ord,"D:"+d.dech]:ord;
  const tt={type:d.type,depart:d.depart,date:d.date,dech:d.dech,ids:ord},pas=passages(full,tt),alH=sel.length?alertesHoraires(tt):[];
- const q=S.tpq.toLowerCase();const list=F.filter(f=>!q||(fullName(f)+" "+f.ville+" "+f.adr).toLowerCase().includes(q));
+ const list=listePick(d);
  if(d.type)list.sort((a,b)=>(b.type_id===d.type)-(a.type_id===d.type));  // fiches du type de la tournée d'abord
  const other=id=>TOURS.find(t=>t.id!==d.id&&upcoming(t)&&t.ids.includes(id));
+ const mod=!!d.estModele;
  return `<button class="btn ghost sm" style="align-self:flex-start;padding-left:2px" data-nav="${S.back||"tournees"}">← ${S.back==="planning"?"Planning":"Tournées"}</button>
- <div class="head"><h2>${old?esc(tName(old)):"Nouvelle tournée"}</h2>${old?importChip(old)||`<span class="chip ${statut(old)[1]}">${statut(old)[0]}</span>`:""}</div>
+ ${mod?`<div class="head"><h2>${old?"Tournée type":"Nouvelle tournée type"}</h2><span class="chip info">Modèle</span></div>
+ <p class="note">Une tournée type se relance autant de fois que nécessaire avec « Lancer une tournée » : chaque lancement crée une nouvelle tournée avec ces clients, cet ordre, ce camion et cette équipe, que vous datez et ajustez.</p>`:
+ `<div class="head"><h2>${old?esc(tName(old)):d.depuis?`Nouvelle tournée <span class="muted" style="font-size:.6em">d'après « ${esc(d.depuis)} »</span>`:"Nouvelle tournée"}</h2>${old?importChip(old)||`<span class="chip ${statut(old)[1]}">${statut(old)[0]}</span>`:""}</div>`}
  <div class="tgrid"><div style="display:flex;flex-direction:column;gap:14px;min-width:0">
   <div class="card">
-   <div class="grid2"><label class="f">Jour<input type="date" id="td-date" value="${d.date}"></label><label class="f">Camion<select id="td-cam"><option value="">À choisir</option>${CAM.map(c=>`<option value="${c.id}" ${c.id===d.cam?"selected":""}>${esc(c.nom)} · ${esc(c.desc)}${busyCam(c.id,d)?` (déjà dans « ${esc(tName(busyCam(c.id,d)))} »)`:""}</option>`).join("")}</select></label></div>
+   ${mod?`<label class="f">Nom de la tournée type<input type="text" id="td-modele" value="${esc(d.modele||"")}" placeholder="ex. Bacs PAV secteur nord"></label>`:""}
+   <div class="grid2">${mod?`<input type="hidden" id="td-date" value="">`:`<label class="f">Jour<input type="date" id="td-date" value="${d.date}"></label>`}<label class="f">Camion<select id="td-cam"><option value="">À choisir</option>${CAM.map(c=>`<option value="${c.id}" ${c.id===d.cam?"selected":""}>${esc(c.nom)} · ${esc(c.desc)}${busyCam(c.id,d)?` (déjà dans « ${esc(tName(busyCam(c.id,d)))} »)`:""}</option>`).join("")}</select></label></div>
    <div class="grid3"><label class="f">Chauffeur<select id="td-ch"><option value="">À choisir</option>${CH.map(c=>`<option value="${c.id}" ${c.id===d.ch?"selected":""}>${esc(c.nom)}</option>`).join("")}</select></label>
    ${[0,1].map(k=>`<label class="f">Équipier ${k+1}<select id="td-eq${k}"><option value="">${k?"Personne":"Aucun"}</option>${EQ.map(x=>`<option value="${x.id}" ${d.eq[k]===x.id?"selected":""} ${d.eq[1-k]===x.id?"disabled":""}>${esc(x.nom)}${busy(x.id,d)?` (déjà dans « ${esc(tName(busy(x.id,d)))} »)`:""}</option>`).join("")}</select></label>`).join("")}</div>
    <div class="grid2">${TYPES.length?`<label class="f">Type d'intervention<select id="td-type">${optionsTypes(d.type||"")}</select></label>`:""}<label class="f">Départ du dépôt<input type="time" id="td-depart" value="${esc(d.depart||"")}" placeholder="${DEPART_DEFAUT}"></label></div>
-   <span class="vis">${I.cal}${d.date?`Prévue le ${fdate(d.date)} · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="unplan">retirer du planning</button>`:"Pas encore planifiée : vous pourrez la poser sur un jour depuis le Planning."}</span>
+   ${mod?"":`<span class="vis">${I.cal}${d.date?`Prévue le ${fdate(d.date)} · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="unplan">retirer du planning</button>`:"Pas encore planifiée : vous pourrez la poser sur un jour depuis le Planning."}</span>`}
    <span class="vis">${I.users}Camion et équipe visibles sur le téléphone du chauffeur.</span>
    <label class="f">Déchetterie en fin de tournée<select id="td-dech"><option value="">Aucune, retour direct au dépôt</option>${DECH.map(x=>`<option value="${x.id}" ${x.id===d.dech?"selected":""}>${esc(x.nom)}${d.date&&ouvertureJour(x,d.date)?" · "+esc(ouvertureJour(x,d.date)):""}</option>`).join("")}</select></label>
    ${alH.map(m=>`<span class="vis" style="color:var(--warn)">${I.warn}${esc(m)}</span>`).join("")}
@@ -174,6 +178,7 @@ function tedit(){
   <div class="card"><div class="between"><h3>Clients</h3><span class="row"><label class="btn sm" for="phTour" title="Chaque document lu devient une fiche, ajoutée à cette tournée">${I.cam}Photo ou PDF</label><input type="file" id="phTour" accept="image/*,application/pdf" multiple hidden><span class="chip sp">${sel.length} choisi${sel.length>1?"s":""}</span></span></div>
    ${chargeCarte()}${S.lecture?`<span class="vis">${I.clock}${esc(S.lecture)}</span>`:""}
    <div class="search">${I.search}<input type="search" id="tpq" placeholder="Chercher un client, une commune" value="${esc(S.tpq)}" autocomplete="off"></div>
+   ${filtrePick(list,d)}
    <ul class="pick">${list.map(f=>{const o=other(f.id);return `<li><label><input type="checkbox" data-pick="${f.id}" ${d.sel.has(f.id)?"checked":""}><span><b>${esc(fullName(f))}</b> ${typeChip(f.type_id,true)}<br><span class="small muted">${esc(f.ville)}${o?` · déjà dans « ${esc(tName(o))} » (${esc(CHn(o.ch))})`:""}</span></span></label></li>`}).join("")}</ul></div>
  </div>
  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
@@ -183,8 +188,9 @@ function tedit(){
    <div class="between"><span class="small muted">${d.manuel?"Ordre choisi à la main.":"Ordre calculé automatiquement."}${ord.length>1?" Glissez une étape pour la déplacer.":""}</span>${ord.length>1?`<button class="btn sm" data-act="autoOrd" title="Recalcule le meilleur ordre de passage">${I.route}Remettre en ordre</button>`:""}</div>
    <ol class="steps" data-glisse>${full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li${g.isDech||ord.length<2?"":` data-etape="${id}"`}>${g.isDech||ord.length<2?"<span></span>":`<span class="poignee" aria-hidden="true" title="Glisser pour déplacer">⠿</span>`}<span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span><span class="eta" title="Arrivée prévue">${pas[id]?hfr(pas[id].arrivee):""}</span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${old?boutonPreuve(old.id,id):""}${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join("")}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
  </div></div>
- <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button><button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>`:""}<span class="grow"></span>
-  <button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
+ <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button>${mod?"":`<button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>`}`:""}${!mod&&sel.length&&BASE_0012?`<button class="btn ghost" data-act="versModele" title="Garder cette tournée comme modèle à relancer">${I.copy}En faire une tournée type</button>`:""}<span class="grow"></span>
+  ${mod?`${old?`<button class="btn" data-act="lancerModele" data-id="${old.id}">${I.route}Lancer une tournée</button>`:""}<button class="btn pri" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer la tournée type</button></div>`:`
+  <button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}`}
 
 /* ---------- chauffeurs ---------- */
 function chauffeurs(){
@@ -375,11 +381,11 @@ function suivanteLue(){if(S.file.length){S.form=S.file.shift();S.panel="fiche";S
 function go(fn){fn();render();scrollTo({top:0})}
 function keepFocus(id,fn){const e=$("#"+id),p=e?.selectionStart;fn();render();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(p,p)}catch(_){}}}
 const blank=()=>({id:uid(),nom:"",prenom:"",tel:"",email:"",adr:"",cp:"",ville:"",infos:"",notes:"",dech:"",cree:new Date().toISOString(),lat:null,lon:null,type_id:"",donnees:{}});
-function readTd(){const d=S.td;if($("#td-type"))d.type=$("#td-type").value;if($("#td-depart"))d.depart=$("#td-depart").value;d.date=$("#td-date").value;d.ch=$("#td-ch").value;d.dech=$("#td-dech").value;d.cam=$("#td-cam").value;d.eq=[$("#td-eq0").value,$("#td-eq1").value].filter(Boolean)}
-function openTourEditor(t){S.td=t?{id:t.id,nom:t.nom,type:t.type||"",depart:t.depart||"",cam:t.cam||"",date:t.date,ch:t.ch,eq:[...(t.eq||[])],dech:t.dech||"",dechAuto:false,sel:new Set(t.ids),ord:[...t.ids],trace:t.trace,cle:t.ids.slice().sort().join()+"|"+(t.dech||"")+"|"+(t.cam||"")}
- :{id:null,nom:"",type:"",depart:"",cam:"",date:S.view==="planning"?S.pday:"",ch:CH[0]?.id||"",eq:[],dech:"",dechAuto:true,sel:new Set(),ord:[]};S.back=S.view==="planning"?"planning":"tournees";S.tpq="";S.view="tedit"}
+function readTd(){const d=S.td;if($("#td-modele"))d.modele=$("#td-modele").value.trim();if($("#td-type"))d.type=$("#td-type").value;if($("#td-depart"))d.depart=$("#td-depart").value;d.date=$("#td-date").value;d.ch=$("#td-ch").value;d.dech=$("#td-dech").value;d.cam=$("#td-cam").value;d.eq=[$("#td-eq0").value,$("#td-eq1").value].filter(Boolean)}
+function openTourEditor(t){S.td=t?{id:t.id,nom:t.nom,modele:t.modele||"",estModele:!!t.modele,type:t.type||"",depart:t.depart||"",cam:t.cam||"",date:t.date,ch:t.ch,eq:[...(t.eq||[])],dech:t.dech||"",dechAuto:false,sel:new Set(t.ids),ord:[...t.ids],trace:t.trace,cle:t.ids.slice().sort().join()+"|"+(t.dech||"")+"|"+(t.cam||"")}
+ :{id:null,nom:"",type:"",depart:"",cam:"",date:S.view==="planning"?S.pday:"",ch:CH[0]?.id||"",eq:[],dech:"",dechAuto:true,sel:new Set(),ord:[]};S.back=S.view==="planning"?"planning":"tournees";S.tpq="";S.tpy="";S.view="tedit"}
 const lectureSeule=()=>{if(COMPTE.acces)return false;toast("Abonnement requis pour modifier les données.",3500);return true};
-const ECRIT=new Set(["newType","saveType","archType","bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour"]);
+const ECRIT=new Set(["lancerModele","versModele","newModele","newType","saveType","archType","bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour"]);
 let confirmer="";const deuxFois=(k,msg)=>{if(confirmer===k){confirmer="";return true}confirmer=k;toast(msg,3500);setTimeout(()=>{if(confirmer===k)confirmer=""},3500);return false};
 document.addEventListener("click",async e=>{
  const nv=e.target.closest("[data-nav]");if(nv){go(()=>{S.view=nv.dataset.nav;S.back=null;S.tfo=false;S.panel=null;if(S.view==="import")S.imp=null});return}
@@ -387,6 +393,7 @@ document.addEventListener("click",async e=>{
  const ck=e.target.closest("[data-ck]");if(ck){ck.checked?S.sel.add(ck.dataset.ck):S.sel.delete(ck.dataset.ck);render();return}
  const el=e.target.closest("[data-act]");
  if(!el){if(!COMPTE)return;const r=e.target.closest("[data-row]");if(r){S.form={...G(r.dataset.row)};S.panel="fiche";S.confirm=false;render();return}
+  const md=e.target.closest("[data-modele]");if(md){go(()=>openTourEditor(MODELES.find(x=>x.id===md.dataset.modele)));return}
   const tr=e.target.closest("[data-tour]");if(tr){go(()=>openTourEditor(T(tr.dataset.tour)));return}
   const dc=e.target.closest("[data-dech]");if(dc){S.form={...D(dc.dataset.dech)};S.panel="dech";S.confirm=false;render();return}
   const cm=e.target.closest("[data-cam]");if(cm){S.form={...CAM.find(c=>c.id===cm.dataset.cam)};S.panel="cam";S.confirm=false;render();return}
@@ -402,12 +409,12 @@ document.addEventListener("click",async e=>{
   case "selAll":{const rows=ficheRows();el.checked?rows.forEach(f=>S.sel.add(f.id)):rows.forEach(f=>S.sel.delete(f.id));render();break}
   case "clearSel":S.sel.clear();render();break;
   case "bulkDel":{const ids=[...S.sel],n=ids.length;if(!deuxFois("bulk",`Touchez encore « Supprimer » pour effacer ${n} fiche${n>1?"s":""}.`))return;
-   await enr(async()=>{await supprimer("fiches",ids);const set=new Set(ids);F=F.filter(f=>!set.has(f.id));TOURS.forEach(t=>{t.ids=t.ids.filter(i=>!set.has(i))});S.sel.clear()},`${n} fiche${n>1?"s":""} supprimée${n>1?"s":""}`);break}
+   await enr(async()=>{await supprimer("fiches",ids);const set=new Set(ids);F=F.filter(f=>!set.has(f.id));[...TOURS,...MODELES].forEach(t=>{t.ids=t.ids.filter(i=>!set.has(i))});S.sel.clear()},`${n} fiche${n>1?"s":""} supprimée${n>1?"s":""}`);break}
   case "newFiche":S.form=blank();S.panel="fiche";S.confirm=false;render();break;
   case "closePanel":if(S.panel==="fiche"&&S.form._photo&&S.file.length){suivanteLue();render();break}S.panel=null;S.confirm=false;S.file=[];render();break;
   case "askDel":if(S.panel==="fiche")readPanel();S.confirm=true;render();break;
   case "noDel":S.confirm=false;render();break;
-  case "yesDel":{const id=S.form.id;await enr(async()=>{await supprimer("fiches",id);F=F.filter(f=>f.id!==id);TOURS.forEach(t=>{t.ids=t.ids.filter(i=>i!==id);delete t.st[id]});S.sel.delete(id);S.panel=null;S.confirm=false},"Fiche supprimée");break}
+  case "yesDel":{const id=S.form.id;await enr(async()=>{await supprimer("fiches",id);F=F.filter(f=>f.id!==id);[...TOURS,...MODELES].forEach(t=>{t.ids=t.ids.filter(i=>i!==id);delete t.st[id]});S.sel.delete(id);S.panel=null;S.confirm=false},"Fiche supprimée");break}
   case "dup":readPanel();S.form={...S.form,id:uid(),prenom:S.form.prenom+" (copie)",cree:new Date().toISOString(),_photo:false};render();toast("Copie prête, à enregistrer");break;
   case "useExisting":{readPanel();const o=G(el.dataset.id),f=S.form;const m={...o};["nom","prenom","tel","email","adr","cp","ville","infos"].forEach(k=>{if(f[k])m[k]=f[k]});if(m.adr!==o.adr||m.cp!==o.cp||m.ville!==o.ville){m.lat=null;m.lon=null}S.form={...m,_photo:f._photo,_texte:f._texte,_src:f._src};render();break}
   case "saveFiche":{readPanel();const f=S.form;if(!f.nom||!f.adr){toast("Il faut au moins un nom et une adresse.");return}
@@ -419,6 +426,8 @@ document.addEventListener("click",async e=>{
     toast(aPos(o)?"Fiche enregistrée":"Fiche enregistrée, adresse introuvable : vérifiez-la",3500);suivanteLue()});break}
   case "newTour":go(()=>openTourEditor(null));break;
   case "saveTour":{readTd();const d=S.td;if(el.dataset.s==="1"&&!(d.date&&d.cam&&d.ch)){toast("Il faut un jour, un camion et un chauffeur pour envoyer.");return}
+   if(d.estModele&&!d.modele){toast("Donnez un nom à la tournée type.");$("#td-modele")?.focus();return}
+   if(d.estModele){await enregistrerModele(d);break}
    const sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);let ids=ordreCourant(d,sel);const cle=sel.slice().sort().join()+"|"+d.dech+"|"+d.cam+(d.manuel?"|"+ids.join():"");
    await enr(async()=>{let trace=d.trace||[];
     if(horsLigne()){ids=ordreCourant(d,sel);trace=[]}  // sans réseau : ordre actuel, itinéraire calculé au retour du réseau
@@ -430,8 +439,8 @@ document.addEventListener("click",async e=>{
     await sauver("tournees",n);if(neu)TOURS.push(n);else Object.assign(t,n);S.view=S.back||"tournees";S.td=null;
     Suivi.evenement(n.envoyee?"tournee_envoyee":"tournee_enregistree",{arrets:ids.length,nouvelle:neu,dechetterie:!!n.dech,routier:(trace||[]).some(l=>l.route)});
     toast(n.envoyee?`Tournée envoyée à ${CHn(n.ch)}`:"Tournée enregistrée")});scrollTo({top:0});break}
-  case "delTour":{const id=S.td.id;if(!deuxFois("tour","Touchez encore « Supprimer » pour effacer la tournée."))return;
-   await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
+  case "delTour":{const id=S.td.id;if(!deuxFois("tour",S.td.estModele?"Touchez encore « Supprimer » pour effacer la tournée type (les tournées déjà lancées restent).":"Touchez encore « Supprimer » pour effacer la tournée."))return;
+   await enr(async()=>{await supprimer("tournees",id);TOURS=TOURS.filter(t=>t.id!==id);MODELES=MODELES.filter(t=>t.id!==id);S.view=S.back||"tournees";S.td=null},"Tournée supprimée");break}
   case "dupTour":readTd();S.td={...S.td,id:null,nom:"",sel:new Set(S.td.sel),ord:[...(S.td.ord||[])]};render();toast("Copie prête, à enregistrer");break;
   case "newCam":if(CAM.length>=limiteCamions()){toast(`L'abonnement compte ${limiteCamions()} camions au maximum.`,5000);return}S.form={id:uid(),nom:"",desc:"",immat:""};S.panel="cam";S.confirm=false;render();break;
   case "saveCam":{const c=S.form;["nom","desc","immat"].forEach(k=>c[k]=$("#k-"+k).value.trim());if(!c.nom){toast("Indiquez un nom.");return}

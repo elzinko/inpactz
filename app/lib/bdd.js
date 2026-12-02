@@ -5,10 +5,10 @@ const EID=()=>COMPTE&&COMPTE.entreprise.id;
 
 const versTour=r=>({id:r.id,nom:"",date:r.date||"",ch:r.chauffeur_id||"",cam:r.camion_id||"",eq:r.equipiers||[],dech:r.dechetterie_id||"",ids:r.arrets||[],
  envoyee:!!r.envoyee,prog:r.prog||"",st:r.statuts||{},i:r.etape||0,trace:r.trace||[],maj:r.maj_le,imp:r.import||null,
- type:r.type_id||"",depart:r.depart||"",gain:r.gain_km??null});
+ type:r.type_id||"",depart:r.depart||"",gain:r.gain_km??null,modele:r.modele||""});
 const depuisTour=t=>({id:t.id,entreprise_id:EID(),date:t.date||null,chauffeur_id:t.ch||null,camion_id:t.cam||null,equipiers:t.eq||[],dechetterie_id:t.dech||null,
  arrets:t.ids,envoyee:!!t.envoyee,prog:t.prog||"",statuts:t.st||{},etape:t.i||0,trace:t.trace||[],...(t.imp!==undefined?{import:t.imp}:{}),
- type_id:t.type||null,depart:t.depart||"",...(t.gain!==undefined?{gain_km:t.gain}:{})});
+ type_id:t.type||null,depart:t.depart||"",modele:t.modele||"",...(t.gain!==undefined?{gain_km:t.gain}:{})});
 const CHAMPS={
  fiches:["id","nom","prenom","tel","email","adr","cp","ville","infos","notes","dech","lat","lon","cree","type_id","donnees"],
  types_intervention:["id","nom","descr","couleur","duree","archive","ordre","champs"],
@@ -25,9 +25,9 @@ const ERR_RESEAU=/failed to fetch|networkerror|network request|load failed|fetch
 const horsLigne=()=>typeof navigator!=="undefined"&&navigator.onLine===false;
 const erreurReseau=e=>horsLigne()||ERR_RESEAU.test((e&&(e.message||e.error_description))||String(e||""));
 let HORS_CACHE=false;
-function memoriser(){try{localStorage.setItem("itz-cache",JSON.stringify({COMPTE,F,CH,EQ,CAM,DECH,TOURS:TOURS.map(t=>({...t,trace:[]})),TYPES,PREUVES,le:Date.now()}))}catch(e){}}
+function memoriser(){try{localStorage.setItem("itz-cache",JSON.stringify({COMPTE,F,CH,EQ,CAM,DECH,TOURS:TOURS.map(t=>({...t,trace:[]})),MODELES,TYPES,PREUVES,le:Date.now()}))}catch(e){}}
 function restaurer(){try{const c=JSON.parse(localStorage.getItem("itz-cache")||"null");if(!c||!c.COMPTE)return false;
- COMPTE=c.COMPTE;F=c.F||[];CH=c.CH||[];EQ=c.EQ||[];CAM=c.CAM||[];DECH=c.DECH||[];TOURS=c.TOURS||[];TYPES=c.TYPES||[];PREUVES=c.PREUVES||[];
+ COMPTE=c.COMPTE;F=c.F||[];CH=c.CH||[];EQ=c.EQ||[];CAM=c.CAM||[];DECH=c.DECH||[];TOURS=c.TOURS||[];TYPES=c.TYPES||[];PREUVES=c.PREUVES||[];MODELES=c.MODELES||[];
  const e=COMPTE.entreprise;DEPOT={lat:e.depot_lat,lon:e.depot_lon,adr:e.depot_adresse||"Dépôt"};appliquerAttente();HORS_CACHE=true;return true}catch(e){return false}}
 const TABLES_ATTENTE=["fiches","tournees"];
 const lireAtt=()=>{try{const a=JSON.parse(localStorage.getItem("itz-attente")||"null");if(a&&a.fiches&&a.tournees)return a}catch(e){}return{fiches:{},tournees:{}}};
@@ -37,7 +37,7 @@ const enAttente=()=>{const a=lireAtt();return Object.keys(a.fiches).length+Objec
 /** Remet par-dessus les données chargées ce qui attend encore d'être envoyé. */
 function appliquerAttente(){const a=lireAtt();
  Object.values(a.fiches).forEach(o=>{const i=F.findIndex(x=>x.id===o.id);if(i>=0)F[i]=o;else F.unshift(o)});
- Object.values(a.tournees).forEach(o=>{const i=TOURS.findIndex(x=>x.id===o.id);if(i>=0)TOURS[i]=o;else TOURS.push(o)})}
+ Object.values(a.tournees).forEach(o=>{const L=o.modele?MODELES:TOURS,i=L.findIndex(x=>x.id===o.id);if(i>=0)L[i]=o;else L.push(o)})}
 /** Envoie ce qui attend sur l'appareil. placer(fiche) complète la position des fiches lues hors connexion. Renvoie le nombre d'éléments envoyés. */
 let SYNC=false;
 async function synchroniser(placer){if(SYNC||horsLigne()||!sb||!enAttente())return 0;SYNC=true;
@@ -68,11 +68,11 @@ async function chargerTout(){if(HORS_CACHE)return;
  const [y,p]=await Promise.all([q("types_intervention").order("ordre").order("nom"),sb.from("preuves").select("id,tournee_id,arret,prise_le").eq("entreprise_id",EID())].map(x=>x.then(r=>r,e=>({error:e}))));
  TYPES=y.error?[]:y.data;PREUVES=p.error?[]:p.data;BASE_0012=!y.error;
  F=f.data.map(x=>({...x,dech:x.dech||"",cree:x.cree,donnees:x.donnees||{}}));CH=c.data;EQ=e.data;CAM=k.data.map(x=>({id:x.id,nom:x.nom,desc:x.descr,immat:x.immat,veh:x.vehicule||null}));
- DECH=d.data;TOURS=t.data.map(versTour);LEGS.clear();TOURS.forEach(x=>retenirTrace(x.trace));
+ DECH=d.data;const tt=t.data.map(versTour);TOURS=tt.filter(x=>!x.modele);MODELES=tt.filter(x=>x.modele).sort((a,b)=>a.modele.localeCompare(b.modele,"fr"));LEGS.clear();TOURS.forEach(x=>retenirTrace(x.trace));
  appliquerAttente();memoriser();
 }
 /* Base pas encore à jour : une colonne récente absente (« Could not find the 'x' column ») est retirée et l'envoi refait. */
-let BASE_0012=true,PREUVES=[];
+let BASE_0012=true,PREUVES=[],MODELES=[];
 async function upsertSouple(table,rows){rows=[].concat(rows);let r;
  for(let n=0;n<6;n++){try{r=await sb.from(table).upsert(rows)}catch(e){return{error:e}}
   const m=r.error&&/'([a-z_]+)' column/i.exec(r.error.message||"");if(!m||!rows.some(x=>m[1] in x))return r;

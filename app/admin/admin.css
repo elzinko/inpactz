@@ -178,3 +178,4 @@ body.glisse-en-cours{user-select:none;cursor:grabbing}
 .bmois{min-width:9.5em;text-align:center;text-transform:capitalize}
 .bstats{flex-wrap:wrap}
 @media(max-width:900px){.tabs.nav button{font-size:.66rem}}
+.typuces{gap:6px;flex-wrap:wrap}.typuces .btn{gap:6px}.typuces .btn.on{border-color:var(--sp);color:var(--sp);background:color-mix(in srgb,var(--sp) 10%,transparent)}

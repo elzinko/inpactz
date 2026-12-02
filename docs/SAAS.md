@@ -141,3 +141,10 @@ suppressions…) demandent le réseau.
 - **Photos de preuve** : prises par le chauffeur à une étape, réduites (≤ 1280 px, JPEG) et horodatées sur l'image, envoyées par `chauffeur_preuve` (table `preuves`, une par arrêt). Hors réseau, elles attendent sur le téléphone.
 - **Bilan** (menu Bilan) : par mois, tournées, arrêts faits, km, temps, CO2 estimé (0,27 kg/km utilitaire, 0,75 kg/km porteur), km économisés par l'ordre calculé (`tournees.gain_km`, comparé à l'ordre de saisie, à vol d'oiseau), photos, totaux des champs « nombre » par type ; export CSV.
 - Script à passer dans Supabase : `types_photos_bilan.sql` (= migration 0012 + types du client test, `supabase/client_test_types.sql`). Tant qu'il n'est pas passé, l'appli fonctionne sans ces nouveautés (colonnes absentes retirées à l'enregistrement).
+
+### Tournées types (colonne `tournees.modele`, migration 0012)
+
+Une tournée type est une ligne de `tournees` dont `modele` porte le nom (jamais datée, jamais envoyée : le chauffeur ne la voit pas).
+Elle se crée depuis une tournée (« En faire une tournée type ») ou depuis la carte « Tournées types » de la page Tournées.
+« Lancer » ouvre une tournée neuve avec les mêmes clients, ordre, camion, équipe, déchetterie, type et heure de départ ; depuis le Planning, elle est déjà datée du jour affiché.
+Sur une fiche, le type se choisit en un clic ; dans l'éditeur de tournée, les clients se filtrent par type et « Ajouter les N clients affichés » les coche tous.
