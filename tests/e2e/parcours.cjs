@@ -86,6 +86,12 @@ const erreurs = [];
   console.log("OCR :", JSON.stringify(lu));
   await shot("09-fiche-photo");
   await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
+  // Tournée importée depuis des fiches photo : chaque fiche lue rejoint la nouvelle tournée.
+  await clic('.side [data-nav="tournees"]'); await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo.png"));
+  await page.waitForSelector(".panel #p-nom", { timeout: 120000 }); await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
+  const imp = await page.evaluate(() => ({ vue: S.view, n: S.td && S.td.sel.size }));
+  if (imp.vue !== "tedit" || imp.n !== 1) erreurs.push("import de fiches dans une tournée : " + JSON.stringify(imp));
+  await shot("09b-tournee-import-photo");
   // Tournée
   await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]');
   const picks = await page.$$eval("[data-pick]", (xs) => xs.map((x) => x.dataset.pick));

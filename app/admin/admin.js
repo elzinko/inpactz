@@ -127,7 +127,9 @@ function tournees(){
  const q=S.tq.toLowerCase();
  const rows=TOURS.filter(t=>(!q||(tName(t)+" "+CAMn(t.cam)+" "+equipe(t).join(" ")+" "+t.ids.map(i=>G(i)?fullName(G(i)):"").join(" ")).toLowerCase().includes(q))&&(!S.tch||t.ch===S.tch)&&(!S.tcam||t.cam===S.tcam)&&(!S.tst||statut(t)[0]===S.tst)).sort((a,b)=>(!a.date?-1:!b.date?1:b.date.localeCompare(a.date)));
  const nf=[S.tch,S.tcam,S.tst].filter(Boolean).length;
- return `<div class="head"><div><h2>Tournées</h2><p class="lead small">${TOURS.length} tournées, dont ${TOURS.filter(t=>!t.date).length} pas encore planifiées. Une tournée se crée sans date et se pose sur un jour dans le Planning.</p></div><button class="btn pri" data-act="newTour">${I.plus}Nouvelle tournée</button></div>
+ return `<div class="head"><div><h2>Tournées</h2><p class="lead small">${TOURS.length} tournées, dont ${TOURS.filter(t=>!t.date).length} pas encore planifiées. Une tournée se crée sans date et se pose sur un jour dans le Planning.</p></div>
+ <div class="row"><label class="btn" for="phTour" title="Fiches papier, courriers, bons : chaque document devient un client de la nouvelle tournée">${I.cam}Importer des fiches (photo ou PDF)</label><button class="btn pri" data-act="newTour">${I.plus}Nouvelle tournée</button>
+ <input type="file" id="phTour" accept="image/*,application/pdf" multiple hidden></div></div>
  <div class="tool"><div class="search">${I.search}<input type="search" id="tq" placeholder="Commune, chauffeur, camion, client…" value="${esc(S.tq)}" autocomplete="off"></div>
  <div class="fwrap"><button class="btn ${nf?"on":""}" data-act="tfilt" aria-expanded="${!!S.tfo}">${I.sort}Filtres${nf?`<span class="badge">${nf}</span>`:""}</button>
  ${S.tfo?`<div class="fpop"><label class="f">Chauffeur<select id="tch"><option value="">Tous</option>${CH.map(c=>`<option value="${c.id}" ${S.tch===c.id?"selected":""}>${esc(c.nom)}</option>`).join("")}</select></label>
@@ -155,7 +157,8 @@ function tedit(){
    <label class="f">Déchetterie en fin de tournée<select id="td-dech"><option value="">Aucune, retour direct au dépôt</option>${DECH.map(x=>`<option value="${x.id}" ${x.id===d.dech?"selected":""}>${esc(x.nom)}${d.date&&ouvertureJour(x,d.date)?" · "+esc(ouvertureJour(x,d.date)):""}</option>`).join("")}</select></label>
    ${d.dech&&d.date&&ouvertureJour(D(d.dech),d.date)==="fermée ce jour"?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(D(d.dech).nom)} est fermée le ${fdate(d.date)}.</span>`:""}
    ${sel.length&&proposeDech(sel,d.date)?`<span class="vis">${I.bin}Proposée par les fiches : ${esc(D(proposeDech(sel,d.date)).nom)}${d.dech!==proposeDech(sel,d.date)?` · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useProp">utiliser celle-ci</button>`:""}</span>`:""}</div>
-  <div class="card"><div class="between"><h3>Clients</h3><span class="chip sp">${sel.length} choisi${sel.length>1?"s":""}</span></div>
+  <div class="card"><div class="between"><h3>Clients</h3><span class="row"><label class="btn sm" for="phTour" title="Chaque document lu devient une fiche, ajoutée à cette tournée">${I.cam}Photo ou PDF</label><input type="file" id="phTour" accept="image/*,application/pdf" multiple hidden><span class="chip sp">${sel.length} choisi${sel.length>1?"s":""}</span></span></div>
+   ${S.lecture?`<span class="vis">${I.clock}${esc(S.lecture)}</span>`:""}
    <div class="search">${I.search}<input type="search" id="tpq" placeholder="Chercher un client, une commune" value="${esc(S.tpq)}" autocomplete="off"></div>
    <ul class="pick">${list.map(f=>{const o=other(f.id);return `<li><label><input type="checkbox" data-pick="${f.id}" ${d.sel.has(f.id)?"checked":""}><span><b>${esc(fullName(f))}</b><br><span class="small muted">${esc(f.ville)}${o?` · déjà dans « ${esc(tName(o))} » (${esc(CHn(o.ch))})`:""}</span></span></label></li>`}).join("")}</ul></div>
  </div>
@@ -286,7 +289,8 @@ async function placerEnFond(ids){const fs=ids.map(G).filter(f=>f&&!aPos(f));let 
  S.lecture="";if(!S.panel)render();const ko=fs.filter(f=>!aPos(f)).length;if(fs.length)toast(ko?`${fs.length-ko} adresse${fs.length-ko>1?"s":""} placée${fs.length-ko>1?"s":""}, ${ko} introuvable${ko>1?"s":""}`:"Adresses placées sur la carte")}
 
 /* ---------- lecture des photos et PDF ---------- */
-async function lireFichiers(files){Suivi.evenement("import_documents",{fichiers:files.length,pdf:files.filter(f=>/pdf/i.test(f.type)).length});S.view="fiches";S.imp=null;const lus=[];
+/** pourTour : les fiches lues sont ajoutées à la tournée ouverte dans l'éditeur. */
+async function lireFichiers(files,pourTour){Suivi.evenement("import_documents",{fichiers:files.length,pdf:files.filter(f=>/pdf/i.test(f.type)).length,tournee:!!pourTour});S.view=pourTour&&S.td?"tedit":"fiches";S.imp=null;const lus=[];
  for(const [k,f] of [...files].entries()){const nom=f.name||"photo";const prog=m=>{S.lecture=`Lecture de « ${nom} » (${k+1}/${files.length}) : ${m}…`;render()};
   try{let pages;
    if(/pdf$/i.test(f.type)||/\.pdf$/i.test(nom)){prog("PDF");pages=(await textePdf(await f.arrayBuffer(),prog)).pages}
@@ -342,6 +346,7 @@ document.addEventListener("click",async e=>{
    const ex=G(f.id),moved=!ex||!aPos(f)||ex.adr!==f.adr||ex.cp!==f.cp||ex.ville!==f.ville;
    await enr(async()=>{if(moved){f.lat=null;f.lon=null;await placerFiche(f,true)}if(!f.dech)f.dech=nearestDech(f);
     const o={...f};delete o._photo;delete o._texte;delete o._src;await sauver("fiches",o);if(ex)Object.assign(ex,o);else F.unshift(o);
+    if(S.view==="tedit"&&S.td){const d=S.td;d.sel.add(o.id);if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date);recalculer()}
     toast(aPos(o)?"Fiche enregistrée":"Fiche enregistrée, adresse introuvable : vérifiez-la",3500);suivanteLue()});break}
   case "newTour":go(()=>openTourEditor(null));break;
   case "saveTour":{readTd();const d=S.td;if(el.dataset.s==="1"&&!(d.date&&d.cam&&d.ch)){toast("Il faut un jour, un camion et un chauffeur pour envoyer.");return}
@@ -443,6 +448,7 @@ document.addEventListener("change",async e=>{
    await enr(async()=>{const r=await calculerTournee(ids,t.dech,t.cam);const nt={...t,ids:r.ordre,trace:r.trace};await sauver("tournees",nt);Object.assign(t,nt)},`${n} fiche${n>1?"s":""} ajoutée${n>1?"s":""} à « ${tName(t)} »`)}}
  const p=e.target.closest("[data-pick]");if(p){readTd();p.checked?S.td.sel.add(p.dataset.pick):S.td.sel.delete(p.dataset.pick);if(S.td.dechAuto)S.td.dech=proposeDech([...S.td.sel],S.td.date);recalculer();const y=scrollY;render();scrollTo({top:y})}
  if(id==="phIn"&&e.target.files.length){if(lectureSeule())return;const fs=[...e.target.files];e.target.value="";lireFichiers(fs)}
+ if(id==="phTour"&&e.target.files.length){if(lectureSeule())return;const fs=[...e.target.files];e.target.value="";if(S.view!=="tedit")openTourEditor(null);lireFichiers(fs,true)}
  if(id==="xlIn"&&e.target.files.length){if(lectureSeule())return;const f=e.target.files[0];e.target.value="";
   try{const tab=await lireTableau(f);if(!tab.corps.length){toast("Ce fichier ne contient aucune ligne.");return}go(()=>{S.view="import";S.imp={tab,corresp:tab.tete.map(colonneDevinee)}})}catch(err){toast("Fichier illisible : "+err.message,4500)}}
 });
