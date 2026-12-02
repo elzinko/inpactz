@@ -61,7 +61,7 @@
       return {
         chauffeur: { id: c.id, nom: c.nom }, types: (db.types_intervention || []).map(({ id, nom, couleur, duree, archive, champs }) => ({ id, nom, couleur, duree, archive, champs: (champs || []).filter((c) => c.qui !== "bureau") })), entreprise: { nom: e.nom, depot: { adr: e.depot_adresse, lat: e.depot_lat, lon: e.depot_lon } },
         tournees: db.tournees.filter((t) => t.chauffeur_id === c.id && visible(t)).map((t) => ({
-          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace, depart: t.depart || "", type: t.type_id || null,
+          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace, depart: t.depart || "", type: t.type_id || null, parti_le: t.parti_le || null, rentre_le: t.rentre_le || null,
           preuves: Object.fromEntries((db.preuves || []).filter((p) => p.tournee_id === t.id).map((p) => [p.arret, p.prise_le])),
           camion: (db.camions.find((k) => k.id === t.camion_id) || null) && { nom: db.camions.find((k) => k.id === t.camion_id).nom, descr: "" },
           equipiers: (t.equipiers || []).map((id) => (db.equipiers.find((q) => q.id === id) || {}).nom),
@@ -99,6 +99,11 @@
       const f = db.fiches.find((x) => x.id === p_fiche), y = (db.types_intervention || []).find((x) => x.id === f.type_id);
       const ok = new Set(((y && y.champs) || []).filter((c) => c.qui === "remplit").map((c) => c.id));
       f.donnees = { ...(f.donnees || {}), ...Object.fromEntries(Object.entries(p_donnees).filter(([k]) => ok.has(k))) }; ecrire(db); return f.donnees;
+    },
+    chauffeur_pointer({ p_jeton, p_tournee, p_quoi, p_quand }) {
+      const db = lire(); if (!db.sessions.find((x) => x.j === p_jeton)) throw new Error("Session expirée");
+      const t = db.tournees.find((x) => x.id === p_tournee); if (!t) throw new Error("Tournée introuvable");
+      t[p_quoi === "depart" ? "parti_le" : "rentre_le"] = p_quand || null; ecrire(db); return { parti_le: t.parti_le || null, rentre_le: t.rentre_le || null };
     },
     chauffeur_marquer({ p_jeton, p_tournee, p_arret, p_valeur, p_etape }) {
       const db = lire(), t = db.tournees.find((x) => x.id === p_tournee); t.statuts = t.statuts || {};

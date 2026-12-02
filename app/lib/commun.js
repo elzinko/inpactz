@@ -49,6 +49,10 @@ const JOURS=["Mo","Tu","We","Th","Fr","Sa","Su"],JOURS_FR=["Lun","Mar","Mer","Je
 const hm=s=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(s).trim());return m?+m[1]*60+ +m[2]:NaN};
 const hhmm=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 const hfr=n=>Math.floor(n/60)+"h"+(n%60?String(n%60).padStart(2,"0"):"");
+/** Heure (ex. 7h32) d'un instant pointé. */
+const heureDe=iso=>{const d=new Date(iso);return hfr(d.getHours()*60+d.getMinutes())};
+/** Temps réel d'une tournée, du départ au retour au dépôt pointés par le chauffeur (minutes), sinon null. */
+const tempsReel=t=>{if(!t.parti||!t.rentre)return null;const m=Math.round((new Date(t.rentre)-new Date(t.parti))/60000);return m>0&&m<24*60?m:null};
 function lireHoraires(s){s=String(s||"").trim();if(!s)return null;if(s==="24/7")return JOURS.map(()=>[[0,1440]]);
  const J="(?:Mo|Tu|We|Th|Fr|Sa|Su)",re=new RegExp(`^(${J}(?:\\s*-\\s*${J})?(?:\\s*,\\s*${J}(?:\\s*-\\s*${J})?)*)(?:\\s*,\\s*PH)?\\s+(.+)$`);
  const sem=JOURS.map(()=>[]);let ok=false;

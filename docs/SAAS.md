@@ -148,3 +148,8 @@ Une tournée type est une ligne de `tournees` dont `modele` porte le nom (jamais
 Elle se crée depuis une tournée (« En faire une tournée type ») ou depuis la carte « Tournées types » de la page Tournées.
 « Lancer » ouvre une tournée neuve avec les mêmes clients, ordre, camion, équipe, déchetterie, type et heure de départ ; depuis le Planning, elle est déjà datée du jour affiché.
 Sur une fiche, le type se choisit en un clic ; dans l'éditeur de tournée, les clients se filtrent par type et « Ajouter les N clients affichés » les coche tous.
+
+### Heures réelles et bilan par période (colonnes `tournees.parti_le`, `rentre_le`, migration 0012)
+
+Le chauffeur pointe « Je pars » (noté tout seul à la 1re étape traitée s'il l'oublie) et « Je suis rentré » à la fin du parcours, via `chauffeur_pointer` (heure du téléphone, jamais dans le futur, au plus 2 jours en arrière ; hors réseau, le pointage attend dans `ch-pointages`).
+Le bilan se lit par mois ou par semaine, par chauffeur, par camion et par type : le temps d'une tournée est réel quand départ et retour sont pointés, sinon estimé d'après l'itinéraire. Les kilomètres restent ceux de l'itinéraire calculé (pas de suivi GPS).

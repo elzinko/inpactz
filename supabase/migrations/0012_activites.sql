@@ -39,6 +39,9 @@ alter table public.tournees add column if not exists type_id uuid references pub
 alter table public.tournees add column if not exists depart text not null default '' check (depart = '' or depart ~ '^[0-2][0-9]:[0-5][0-9]$');
 -- Tournée type (modèle relancé à la demande, jamais envoyée) : son nom ; vide pour une tournée normale.
 alter table public.tournees add column if not exists modele text not null default '';
+-- Heures réelles pointées par le chauffeur : départ du dépôt et retour au dépôt.
+alter table public.tournees add column if not exists parti_le timestamptz;
+alter table public.tournees add column if not exists rentre_le timestamptz;
 -- Kilomètres économisés par l'ordre calculé, par rapport à l'ordre de saisie (bilan mensuel).
 alter table public.tournees add column if not exists gain_km double precision;
 
@@ -108,6 +111,26 @@ begin
   return le;
 end $$;
 
+-- Pointage du chauffeur : départ du dépôt ou retour au dépôt. L'heure vient du téléphone (pointage gardé hors réseau
+-- puis envoyé plus tard) : jamais dans le futur, au plus 2 jours en arrière. Sans heure : pointage effacé.
+create or replace function public.chauffeur_pointer(p_jeton text, p_tournee uuid, p_quoi text, p_quand timestamptz default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c chauffeurs; t tournees; le timestamptz;
+begin
+  c := chauffeur_par_jeton(p_jeton);
+  if c.id is null then raise exception 'Session expirée' using errcode = '28000'; end if;
+  select * into t from tournees where id = p_tournee and chauffeur_id = c.id for update;
+  if not found or not tournee_visible(t) then raise exception 'Tournée introuvable'; end if;
+  if p_quoi not in ('depart', 'retour') then raise exception 'Pointage inconnu'; end if;
+  le := case when p_quand is null then null else greatest(least(p_quand, now()), now() - interval '2 days') end;
+  if p_quoi = 'depart' then
+    update tournees set parti_le = le where id = t.id;
+  else
+    update tournees set rentre_le = le where id = t.id;
+  end if;
+  return (select jsonb_build_object('parti_le', parti_le, 'rentre_le', rentre_le) from tournees where id = t.id);
+end $$;
+
 -- Valeurs des champs de la fiche que le chauffeur peut voir (jamais les champs « bureau »).
 create or replace function public.champs_chauffeur(f public.fiches, p_qui text[]) returns jsonb
 language sql stable set search_path = public as $$
@@ -151,7 +174,7 @@ begin
     'tournees', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', t.id, 'date', t.date, 'envoyee', true, 'statuts', t.statuts, 'etape', t.etape, 'trace', t.trace,
-        'depart', t.depart, 'type', t.type_id,
+        'depart', t.depart, 'type', t.type_id, 'parti_le', t.parti_le, 'rentre_le', t.rentre_le,
         'preuves', coalesce((select jsonb_object_agg(p.arret, p.prise_le) from preuves p where p.tournee_id = t.id), '{}'::jsonb),
         'camion', (select jsonb_build_object('nom', k.nom, 'descr', k.descr) from camions k where k.id = t.camion_id),
         'equipiers', (select coalesce(jsonb_agg(q.nom order by array_position(t.equipiers, q.id)), '[]') from equipiers q where q.id = any(t.equipiers)),
@@ -166,5 +189,5 @@ begin
       where t.chauffeur_id = c.id and tournee_visible(t) and t.date >= current_date - 30), '[]'::jsonb));
 end $$;
 
-revoke all on function public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.champs_chauffeur(public.fiches, text[]) from public;
-grant execute on function public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.chauffeur_tournees(text) to anon, authenticated;
+revoke all on function public.chauffeur_pointer(text, uuid, text, timestamptz), public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.champs_chauffeur(public.fiches, text[]) from public;
+grant execute on function public.chauffeur_pointer(text, uuid, text, timestamptz), public.chauffeur_preuve(text, uuid, text, text, timestamptz), public.chauffeur_donnees(text, uuid, uuid, jsonb), public.chauffeur_tournees(text) to anon, authenticated;

@@ -312,9 +312,18 @@ const erreurs = [];
   const sv = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), y = db.types_intervention.find((x) => x.nom === "Collecte"), c = y.champs.find((x) => x.libelle === "Enlevé");
     return db.fiches.map((f) => f.donnees && f.donnees[c.id]).filter((v) => v != null); });
   if (sv.join() !== "2") erreurs.push("saisie du chauffeur non enregistrée : " + JSON.stringify(sv));
+  if (!(await tel.$('[data-act="pointer"][data-q="depart"]'))) erreurs.push("chauffeur : bouton « Je pars » absent");
   await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
+  // Départ noté tout seul à la 1re étape traitée ; retour au dépôt pointé à la fin du parcours.
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
+  await tel.click('[data-act="pointer"][data-q="retour"]'); await tel.waitForSelector("text=Rentré au dépôt à");
+  await tel.waitForFunction(() => (localStorage.getItem("ch-pointages") || "[]") === "[]", null, { timeout: 10000 }).catch(() => erreurs.push("pointage resté en attente"));
+  await tel.screenshot({ path: `${SORTIE}/13b-chauffeur-retour.png`, fullPage: true });
+  const po = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), t = db.tournees.find((x) => x.parti_le);
+    if (t) { t.parti_le = new Date(new Date(t.rentre_le) - 3 * 3600000 - 25 * 60000).toISOString(); localStorage.setItem("fake-db", JSON.stringify(db)); }  // tournée de 3 h 25
+    return t ? { parti: !!t.parti_le, rentre: !!t.rentre_le } : null; });
+  if (!po || !po.parti || !po.rentre) erreurs.push("heures de départ et de retour non enregistrées : " + JSON.stringify(po));
   await tel.click('[data-z="fs"]'); await tel.waitForTimeout(600); await tel.screenshot({ path: `${SORTIE}/14-chauffeur-plein-ecran.png` });
   await tel.keyboard.press("Escape"); await tel.waitForTimeout(1200);
   // Retour au bureau : l'avancement remonte.
@@ -327,6 +336,12 @@ const erreurs = [];
   await clic('.side [data-nav="bilan"]'); await page.waitForSelector(".bstats"); await shot("09-bilan");
   const bt = await page.textContent("#main");
   if (!/Photos de preuve/.test(bt) || !/Enlevé : 2 m³/.test(bt) || !/CO2 émis/.test(bt)) erreurs.push("bilan : " + bt.replace(/\s+/g, " ").slice(0, 400));
+  if (!/temps réel/.test(bt) || !/Par chauffeur/.test(bt)) erreurs.push("bilan : temps réel absent : " + bt.replace(/\s+/g, " ").slice(0, 600));
+  const tr = await page.evaluate(() => { const t = TOURS.find((x) => x.rentre); return t && tempsTournee(t); });
+  if (!tr || !tr.reel || tr.min !== 205) erreurs.push("temps réel de la tournée : " + JSON.stringify(tr));
+  await clic('[data-act="bper"][data-p="sem"]'); await page.waitForSelector("text=Semaine du"); await shot("09c-bilan-semaine");
+  if (!(await page.$(".bstats"))) erreurs.push("bilan de la semaine vide");
+  await clic('[data-act="bper"][data-p="mois"]');
   const dl = page.waitForEvent("download"); await clic('[data-act="bilanCsv"]'); const fic = await dl;
   if (!/^bilan-\d{4}-\d{2}\.csv$/.test(fic.suggestedFilename())) erreurs.push("export du bilan : " + fic.suggestedFilename());
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await shot("09b-bilan-mobile"); await page.setViewportSize({ width: 1280, height: 860 });

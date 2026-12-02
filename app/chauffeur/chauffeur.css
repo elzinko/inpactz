@@ -48,3 +48,7 @@ main .map.stick{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-
 .a-remplir{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .a-remplir summary{font-weight:700;cursor:pointer;padding:4px 0}
 .champs-saisie{display:flex;flex-direction:column;gap:10px;margin:8px 0}
+.pointer{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:12px 14px}
+.pointer>span{display:flex;gap:10px;align-items:flex-start}.pointer>span>svg{flex:none;width:20px;height:20px;margin-top:2px}
+.pointer.fait{border-style:solid;border-color:var(--ok)}.pointer.fait>span>svg{color:var(--ok)}
+.pointage{display:flex;align-items:center;gap:6px;margin:0}.pointage svg{width:14px;height:14px}

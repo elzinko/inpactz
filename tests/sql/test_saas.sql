@@ -112,6 +112,17 @@ select essai(format('select chauffeur_preuve(%L, %L, %L, ''data:text/html;base64
 \if :ok_preuve_type \else \echo 'ÉCHEC photo non JPEG acceptée' \quit \endif
 select chauffeur_tournees(:'jeton')->'tournees'->0->'preuves' ? :'f1' as ok_preuve_vue \gset
 \if :ok_preuve_vue \else \echo 'ÉCHEC photo absente côté chauffeur' \quit \endif
+-- Départ et retour au dépôt pointés par le chauffeur : heure jamais dans le futur, effaçable, et pointage inconnu refusé.
+select (chauffeur_pointer(:'jeton', :'t1', 'depart', now() - interval '3 hours')->>'parti_le')::timestamptz < now()
+   and (chauffeur_pointer(:'jeton', :'t1', 'retour', now() + interval '5 hours')->>'rentre_le')::timestamptz <= now() as ok_pointage \gset
+\if :ok_pointage \else \echo 'ÉCHEC pointage départ et retour' \quit \endif
+select chauffeur_tournees(:'jeton')->'tournees'->0->>'rentre_le' is not null as ok_pointage_vu \gset
+\if :ok_pointage_vu \else \echo 'ÉCHEC pointage absent côté chauffeur' \quit \endif
+select chauffeur_pointer(:'jeton', :'t1', 'retour', null)->>'rentre_le' is null as ok_pointage_efface \gset
+\if :ok_pointage_efface \else \echo 'ÉCHEC annulation du retour' \quit \endif
+select essai(format('select chauffeur_pointer(%L, %L, ''pause'', now())', :'jeton', :'t1')) <> 'ok'
+   and essai(format('select chauffeur_pointer(''faux'', %L, ''depart'', now())', :'t1')) <> 'ok' as ok_pointage_refus \gset
+\if :ok_pointage_refus \else \echo 'ÉCHEC pointage inconnu ou sans session accepté' \quit \endif
 select essai('select * from preuves') <> 'ok' as ok_preuve_anon \gset
 \if :ok_preuve_anon \else \echo 'ÉCHEC : anon lit les photos' \quit \endif
 select essai('select * from fiches') <> 'ok' as ok_anon \gset

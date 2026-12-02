@@ -43,12 +43,14 @@ function tourView(){
  t.i=Math.min(Math.max(0,t.i||0),seq(t).length-1);const i=t.i,f=G(seq(t)[i]),st=t.st[f.id],done=Object.keys(t.st).length;
  const head=`<div class="between"><button class="btn ghost sm" style="padding-left:2px" data-act="home">← Mes tournées</button><span class="small muted" style="text-align:right">${longDate(t.date)}</span></div>
  <div class="crew">${I.truck}<span><b>${esc(CAMn(t.cam))}</b></span>${I.users}<span><b>${equipe(t).map(esc).join("</b>, <b>")}</b></span></div>
+ ${blocDepart(t)}
  <div class="seg" role="group" aria-label="Affichage"><button data-act="mode" data-m="un" aria-pressed="${S.mode==="un"}">Un par un</button><button data-act="mode" data-m="tout" aria-pressed="${S.mode==="tout"}">Parcours</button></div>`;
  if(S.mode==="tout")return `${head}
  <div class="between"><span class="mono small muted">${t.ids.length} CLIENTS${t.dech?" + DÉCHETTERIE":""} · ${nb(km(seq(t)))} KM</span><span class="mono small muted">${done} traité${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
  <div class="map stick" style="height:260px">${mapSVG(seq(t),{h:260,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <ul class="steps">${seq(t).map((id,j)=>{const g=G(id),s=t.st[id];return `<li class="${j===i?"here":""}"><span class="k ${s==="ok"?"ok":s==="ko"?"bad":j===i?"cur":""}">${j+1}</span><button class="go" data-act="goto" data-i="${j}"><b>${esc(fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}</span></button><span class="qa"><button class="y" aria-label="Fait" aria-pressed="${s==="ok"}" data-act="mark" data-id="${id}" data-v="ok">${I.check}</button><button class="n" aria-label="Pas fait" aria-pressed="${s==="ko"}" data-act="mark" data-id="${id}" data-v="ko">${I.x}</button></span></li>`}).join("")}</ul>
+ ${blocRetour(t)}
  <p class="note">Touchez un client pour le repérer sur la carte. « Un par un » ouvre sa fiche. ✓ et ✗ se corrigent à tout moment.</p>`;
  return `${head}<div class="between"><span class="mono small muted">ÉTAPE ${i+1} / ${seq(t).length}</span><span class="mono small muted">${done} traitée${done>1?"s":""} sur ${seq(t).length}</span></div>
  ${progBar(t,i)}
@@ -61,7 +63,7 @@ function tourView(){
   <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${aPos(f)?f.lat+","+f.lon:encodeURIComponent([f.adr,f.cp,f.ville].join(" "))}&travelmode=driving" target="_blank" rel="noopener">${I.nav}Itinéraire</a></div>
   ${f.isDech?"":blocChamps(t,f)}
   ${S.base12?blocPhoto(t,f.id):""}
- </div>`}
+ </div>${i===seq(t).length-1||done===seq(t).length?blocRetour(t):""}`}
 /* ---------- champs du type : montrés, ou à remplir sur place ---------- */
 const fileDonnees=()=>{try{return JSON.parse(LS.get("ch-donnees")||"[]")}catch(e){return[]}};
 function blocChamps(t,f){const cs=champsDe(f.type_id);if(!cs.length)return"";const d=f.donnees||{};
@@ -76,6 +78,25 @@ async function viderDonnees(){if(envoiDonnees||!S.jeton||!sb)return;envoiDonnees
    if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;if(error)console.warn(error);
    LS.set("ch-donnees",JSON.stringify(fileDonnees().filter(y=>y!==x&&!(y.f===x.f&&y.le===x.le))))}}
  finally{envoiDonnees=false}}
+
+/* ---------- départ et retour au dépôt ----------
+   Heures réelles pointées par le chauffeur (servent au bilan). Hors réseau, le pointage attend sur le téléphone avec son heure. */
+const filePointages=()=>{try{return JSON.parse(LS.get("ch-pointages")||"[]")}catch(e){return[]}};
+const pointagesEnAttente=tid=>{const o={};filePointages().filter(x=>x.t===tid).forEach(x=>o[x.q==="depart"?"parti":"rentre"]=x.le);return o};
+function pointer(t,q,le){t[q==="depart"?"parti":"rentre"]=le;const f=filePointages().filter(x=>!(x.t===t.id&&x.q===q));f.push({t:t.id,q,le});LS.set("ch-pointages",JSON.stringify(f));viderPointages().then(render)}
+let envoiPointages=false;
+async function viderPointages(){if(envoiPointages||!S.jeton||!sb)return;envoiPointages=true;
+ try{for(const x of filePointages()){const {error}=await sb.rpc("chauffeur_pointer",{p_jeton:S.jeton,p_tournee:x.t,p_quoi:x.q,p_quand:x.le});
+   if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;if(error)console.warn(error);
+   LS.set("ch-pointages",JSON.stringify(filePointages().filter(y=>!(y.t===x.t&&y.q===x.q&&y.le===x.le))))}}
+ finally{envoiPointages=false}}
+const enAttenteP=(t,q)=>filePointages().some(x=>x.t===t.id&&x.q===q);
+function blocDepart(t){if(!t.pointe)return"";
+ if(t.parti)return `<p class="small muted pointage">${I.clock}Parti du dépôt à <b>${heureDe(t.parti)}</b>${enAttenteP(t,"depart")?" · en attente d'envoi":""}</p>`;
+ return `<div class="pointer"><span>${I.truck}<span><b>Au départ du dépôt</b><br><span class="small muted">L'heure est notée pour le bilan.</span></span></span><button class="btn pri" data-act="pointer" data-q="depart">Je pars</button></div>`}
+function blocRetour(t){if(!t.pointe)return"";
+ if(t.rentre)return `<div class="pointer fait"><span>${I.check}<span><b>Rentré au dépôt à ${heureDe(t.rentre)}</b>${tempsReel(t)?`<br><span class="small muted">Tournée faite en ${fdur(tempsReel(t))}</span>`:""}${enAttenteP(t,"retour")?`<br><span class="small muted">En attente d'envoi</span>`:""}</span></span><button class="btn ghost sm" data-act="pointer" data-q="retour" data-v="0">Annuler</button></div>`;
+ return `<div class="pointer"><span>${I.truck}<span><b>Retour au dépôt</b><br><span class="small muted">Touchez en arrivant : l'heure est notée.</span></span></span><button class="btn pri" data-act="pointer" data-q="retour">Je suis rentré</button></div>`}
 
 /* ---------- photo de preuve ----------
    Prise au passage, réduite et horodatée sur l'image, puis envoyée ; hors réseau, elle attend sur le téléphone. */
@@ -122,7 +143,7 @@ function appliquer(d){
   const cam=x.camion?{id:"k"+x.id,nom:x.camion.nom,desc:x.camion.descr}:null;if(cam)CAM.push(cam);
   const eq=(x.equipiers||[]).map((n,i)=>{const e={id:`e${i}-${x.id}`,nom:n};EQ.push(e);return e.id});retenirTrace(x.trace);
   const a=anc.get(x.id),st={...(x.statuts||{}),...attente(x.id)};
-  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
+  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
  F=[...fm.values()];fileDonnees().forEach(x=>{const f=F.find(y=>y.id===x.f);if(f)f.donnees={...(f.donnees||{}),...x.d}});DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
 async function charger(){if(!S.jeton||!sb)return;
  const {data,error}=await sb.rpc("chauffeur_tournees",{p_jeton:S.jeton});
@@ -130,7 +151,7 @@ async function charger(){if(!S.jeton||!sb)return;
   const c=LS.get("ch-cache");if(c&&!S.me)try{appliquer(JSON.parse(c))}catch(e){}}
  else{appliquer(data);LS.set("ch-cache",JSON.stringify(data))}
  S.charge=true;render()}
-function deconnecter(){if(S.jeton&&sb)sb.rpc("chauffeur_deconnexion",{p_jeton:S.jeton});S.jeton=null;S.me=null;S.tour=null;LS.set("ch-jeton",null);LS.set("ch-cache",null);LS.set("ch-file",null);LS.set("ch-photos",null);LS.set("ch-donnees",null);S.charge=true}
+function deconnecter(){if(S.jeton&&sb)sb.rpc("chauffeur_deconnexion",{p_jeton:S.jeton});S.jeton=null;S.me=null;S.tour=null;LS.set("ch-jeton",null);LS.set("ch-cache",null);LS.set("ch-file",null);LS.set("ch-photos",null);LS.set("ch-donnees",null);LS.set("ch-pointages",null);S.charge=true}
 
 /* Marquages en attente (hors connexion) : renvoyés dès que le réseau revient. */
 const fileAttente=()=>{try{return JSON.parse(LS.get("ch-file")||"[]")}catch(e){return[]}};
@@ -169,7 +190,9 @@ document.addEventListener("click",async e=>{
   case "saveDonnees":{const f=G(el.dataset.id);if(!f)return;const d={};champsDe(f.type_id).filter(c=>c.qui==="remplit").forEach(c=>{const v=lireChamp(c,"cx-");if(v!==undefined)d[c.id]=vide(v)?null:v});
    f.donnees={...(f.donnees||{}),...d};const q=fileDonnees().filter(x=>x.f!==f.id);q.push({t:t.id,f:f.id,d:{...(q.find(x=>x.f===f.id)||{}).d,...d},le:Date.now()});LS.set("ch-donnees",JSON.stringify(q));
    toast(navigator.onLine?"Enregistré":"Gardé sur le téléphone : envoi au retour du réseau");render();viderDonnees().then(render);break}
-  case "mark":{const id=el.dataset.id,v=el.dataset.v,adv=!!el.dataset.adv;
+  case "pointer":{const q=el.dataset.q,le=el.dataset.v==="0"?null:new Date().toISOString();pointer(t,q,le);
+   toast(!le?(q==="retour"?"Retour annulé":"Départ annulé"):q==="retour"?`Retour au dépôt noté à ${heureDe(le)}`:`Départ noté à ${heureDe(le)}`);render();break}
+  case "mark":{const id=el.dataset.id,v=el.dataset.v,adv=!!el.dataset.adv;if(t.pointe&&!t.parti)pointer(t,"depart",new Date().toISOString());  // 1re étape traitée sans départ pointé
    if(t.st[id]===v&&!adv)delete t.st[id];else{t.st[id]=v;Suivi.evenement("arret_marque",{resultat:v})}
    if(adv&&t.i<seq(t).length-1){t.i++;toast(v==="ok"?"Fait. Étape suivante":"Pas fait. Étape suivante")}
    else if(adv&&Object.keys(t.st).length===seq(t).length)toast("Toutes les étapes sont traitées");
@@ -177,7 +200,7 @@ document.addEventListener("click",async e=>{
  }
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="pin")$('[data-act="login"]').click();if(e.key==="Enter"&&e.target.id==="ent")$('[data-act="ent"]').click()});
-addEventListener("online",()=>{vider();viderPhotos();viderDonnees();charger()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.jeton){vider();viderPhotos();viderDonnees();charger()}});
+addEventListener("online",()=>{vider();viderPhotos();viderDonnees();viderPointages();charger()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.jeton){vider();viderPhotos();viderDonnees();viderPointages();charger()}});
 setInterval(()=>{if(document.visibilityState==="visible"&&S.jeton&&!CT())charger()},120000);
-render();if(S.jeton){vider().then(charger);viderPhotos();viderDonnees()}else S.charge=true;
+render();if(S.jeton){vider().then(charger);viderPhotos();viderDonnees();viderPointages()}else S.charge=true;

@@ -5,7 +5,7 @@ const EID=()=>COMPTE&&COMPTE.entreprise.id;
 
 const versTour=r=>({id:r.id,nom:"",date:r.date||"",ch:r.chauffeur_id||"",cam:r.camion_id||"",eq:r.equipiers||[],dech:r.dechetterie_id||"",ids:r.arrets||[],
  envoyee:!!r.envoyee,prog:r.prog||"",st:r.statuts||{},i:r.etape||0,trace:r.trace||[],maj:r.maj_le,imp:r.import||null,
- type:r.type_id||"",depart:r.depart||"",gain:r.gain_km??null,modele:r.modele||""});
+ type:r.type_id||"",depart:r.depart||"",gain:r.gain_km??null,modele:r.modele||"",parti:r.parti_le||null,rentre:r.rentre_le||null});
 const depuisTour=t=>({id:t.id,entreprise_id:EID(),date:t.date||null,chauffeur_id:t.ch||null,camion_id:t.cam||null,equipiers:t.eq||[],dechetterie_id:t.dech||null,
  arrets:t.ids,envoyee:!!t.envoyee,prog:t.prog||"",statuts:t.st||{},etape:t.i||0,trace:t.trace||[],...(t.imp!==undefined?{import:t.imp}:{}),
  type_id:t.type||null,depart:t.depart||"",modele:t.modele||"",...(t.gain!==undefined?{gain_km:t.gain}:{})});
