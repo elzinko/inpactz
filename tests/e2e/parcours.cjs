@@ -81,14 +81,17 @@ const erreurs = [];
   await img.screenshot({ path: path.join(SORTIE, "fiche-photo.png") }); await img.close();
   await clic('.side [data-nav="fiches"]');
   await page.setInputFiles("#phIn", path.join(SORTIE, "fiche-photo.png"));
-  await page.waitForSelector(".panel #p-nom", { timeout: 120000 });
-  const lu = await page.evaluate(() => ({ nom: $("#p-nom").value, prenom: $("#p-prenom").value, tel: $("#p-tel").value, adr: $("#p-adr").value, cp: $("#p-cp").value, ville: $("#p-ville").value }));
+  // Fiche complète : enregistrée directement, sans validation une par une.
+  await page.waitForFunction(() => F.some((f) => /garnier/i.test(f.nom)) && !S.busy && !S.lecture, null, { timeout: 120000 });
+  const lu = await page.evaluate(() => { const f = F.find((x) => /garnier/i.test(x.nom)); return { nom: f.nom, prenom: f.prenom, tel: f.tel, adr: f.adr, cp: f.cp, ville: f.ville, pos: aPos(f) }; });
   console.log("OCR :", JSON.stringify(lu));
+  if (await page.$(".panel")) erreurs.push("fiche photo complète : panneau ouvert au lieu d'un enregistrement direct");
   await shot("09-fiche-photo");
-  await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
   // Tournée importée depuis des fiches photo : chaque fiche lue rejoint la nouvelle tournée.
   await clic('.side [data-nav="tournees"]'); await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo.png"));
-  await page.waitForSelector(".panel #p-nom", { timeout: 120000 }); await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
+  await page.waitForFunction(() => S.view === "tedit" && S.td && S.td.sel.size > 0 && !S.busy && !S.lecture, null, { timeout: 120000 });
+  const nGarnier = await page.evaluate(() => F.filter((f) => /garnier/i.test(f.nom)).length);
+  if (nGarnier !== 1) erreurs.push("fiche déjà connue (même téléphone) recréée : " + nGarnier);
   const imp = await page.evaluate(() => ({ vue: S.view, n: S.td && S.td.sel.size }));
   if (imp.vue !== "tedit" || imp.n !== 1) erreurs.push("import de fiches dans une tournée : " + JSON.stringify(imp));
   await shot("09b-tournee-import-photo");

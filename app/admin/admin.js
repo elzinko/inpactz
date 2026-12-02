@@ -301,7 +301,23 @@ async function lireFichiers(files,pourTour){Suivi.evenement("import_documents",{
    pages.filter(t=>t&&t.trim().length>10).forEach((t,i)=>lus.push({...blank(),...ficheDepuisTexte(t),_photo:true,_texte:t,_src:nom+(pages.length>1?` page ${i+1}`:"")}))}
   catch(e){toast(`« ${nom} » : ${e.message}`,4500)}}
  S.lecture="";if(!lus.length){render();toast("Aucune fiche lue dans ces fichiers.");return}
- S.file=lus.slice(1);S.form=lus[0];S.panel="fiche";S.confirm=false;render()}
+ // Fiches complètes (nom et adresse) : enregistrées d'un coup, comme avant. Même téléphone qu'une fiche existante : on la réutilise.
+ // Les autres s'ouvrent ensuite une par une pour être complétées.
+ const idx=parTel(),prises=[],neuves=[],aCompleter=[];
+ for(const l of lus){const ex=cleTel(l.tel).length>=9&&idx.get(cleTel(l.tel));
+  if(ex){if(!prises.includes(ex))prises.push(ex);continue}
+  if(l.nom&&l.adr){const o={...l};delete o._photo;delete o._texte;delete o._src;neuves.push(o);prises.push(o);idx.set(cleTel(o.tel)||o.id,o)}else aCompleter.push(l)}
+ if(neuves.length){let n=0;const ok=await enr(async()=>{for(const o of neuves){S.lecture=`Placement des adresses sur la carte… ${++n}/${neuves.length}`;render();await placerFiche(o,true);o.dech=nearestDech(o)}
+   S.lecture="";await sauverPlusieurs("fiches",neuves);F.unshift(...neuves)});S.lecture="";if(!ok)return}
+ if(S.view==="tedit"&&S.td&&prises.length){const d=S.td;prises.forEach(f=>d.sel.add(f.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date);recalculer()}
+ const ko=neuves.filter(o=>!aPos(o)).length,parts=[];
+ if(neuves.length)parts.push(`${neuves.length} fiche${neuves.length>1?"s":""} enregistrée${neuves.length>1?"s":""}`);
+ if(prises.length>neuves.length)parts.push(`${prises.length-neuves.length} déjà connue${prises.length-neuves.length>1?"s":""}`);
+ if(ko)parts.push(`${ko} adresse${ko>1?"s":""} introuvable${ko>1?"s":""}`);
+ if(aCompleter.length)parts.push(`${aCompleter.length} à compléter`);
+ if(parts.length)toast(parts.join(", ")+".",5000);
+ if(aCompleter.length){S.file=aCompleter.slice(1);S.form=aCompleter[0];S.panel="fiche";S.confirm=false}
+ render()}
 function suivanteLue(){if(S.file.length){S.form=S.file.shift();S.panel="fiche";S.confirm=false}else S.panel=null}
 
 /* ---------- actions ---------- */
