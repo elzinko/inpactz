@@ -88,7 +88,7 @@ const erreurs = [];
   if (await page.$(".panel")) erreurs.push("fiche photo complète : panneau ouvert au lieu d'un enregistrement direct");
   await shot("09-fiche-photo");
   // Tournée importée depuis des fiches photo : chaque fiche lue rejoint la nouvelle tournée.
-  await clic('.side [data-nav="tournees"]'); await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo.png"));
+  await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]'); await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo.png"));
   await page.waitForFunction(() => S.view === "tedit" && S.td && S.td.sel.size > 0 && !S.busy && !S.lecture, null, { timeout: 120000 });
   const nGarnier = await page.evaluate(() => F.filter((f) => /garnier/i.test(f.nom)).length);
   if (nGarnier !== 1) erreurs.push("fiche déjà connue (même téléphone) recréée : " + nGarnier);
