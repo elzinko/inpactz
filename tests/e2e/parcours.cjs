@@ -78,7 +78,9 @@ const erreurs = [];
   // Photo d'une fiche : image générée puis lue par l'OCR.
   const img = await ctx.newPage(); await img.setViewportSize({ width: 900, height: 600 });
   await img.setContent(`<body style="margin:40px;font:28px Arial;background:#fff;color:#111"><h2>FICHE CLIENT</h2><p>Nom : GARNIER &nbsp; Prénom : Sophie</p><p>5 rue de la Mairie</p><p>77300 Fontainebleau</p><p>Tél : 06 11 22 33 44</p><p>Infos : portail vert</p></body>`);
-  await img.screenshot({ path: path.join(SORTIE, "fiche-photo.png") }); await img.close();
+  await img.screenshot({ path: path.join(SORTIE, "fiche-photo.png") });
+  await img.setContent(`<body style="margin:40px;font:28px Arial;background:#fff;color:#111"><h2>FICHE CLIENT</h2><p>Nom : MARTIN &nbsp; Prénom : Paul</p><p>12 rue des Lilas</p><p>77300 Fontainebleau</p><p>Tél : 06 22 33 44 55</p></body>`);
+  await img.screenshot({ path: path.join(SORTIE, "fiche-photo-2.png") }); await img.close();
   await clic('.side [data-nav="fiches"]');
   await page.setInputFiles("#phIn", path.join(SORTIE, "fiche-photo.png"));
   // Fiche complète : enregistrée directement, sans validation une par une.
@@ -100,6 +102,33 @@ const erreurs = [];
   const imp = await page.evaluate(() => ({ vue: S.view, n: S.td && S.td.sel.size }));
   if (imp.vue !== "tedit" || imp.n !== 1) erreurs.push("import de fiches dans une tournée : " + JSON.stringify(imp));
   await shot("09b-tournee-import-photo");
+  // Hors connexion : la photo est lue sur l'appareil, fiche et tournée attendent, puis partent au retour du réseau.
+  await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]');
+  await ctx.setOffline(true);
+  await page.waitForSelector("text=Hors connexion");
+  await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo-2.png"));
+  await page.waitForFunction(() => S.td && S.td.sel.size > 0 && !S.charge && !LECTURE, null, { timeout: 120000 });
+  const hl = await page.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")); return { attente: enAttente(), base: db.fiches.some((f) => /^martin$/i.test(f.nom) && f.tel === "06 22 33 44 55"), bandeau: !!document.body.textContent.includes("Hors connexion") }; });
+  if (!hl.attente || hl.base || !hl.bandeau) erreurs.push("import hors connexion : " + JSON.stringify(hl));
+  await shot("09c-import-hors-connexion");
+  await ctx.setOffline(false);
+  await page.waitForFunction(() => enAttente() === 0 && !SYNC, null, { timeout: 30000 }).catch(() => {});
+  const sync = await page.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), f = db.fiches.find((x) => /^martin$/i.test(x.nom) && x.tel === "06 22 33 44 55"), t = f && db.tournees.find((x) => x.arrets.includes(f.id)); return { attente: enAttente(), fiche: !!f, pos: !!(f && f.lat), tour: !!t }; });
+  if (sync.attente || !sync.fiche || !sync.tour) erreurs.push("synchronisation au retour du réseau : " + JSON.stringify(sync));
+  // Ouverture de l'appli sans réseau : coquille servie par le service worker, données gardées sur l'appareil.
+  if (await page.evaluate(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller))) {
+    await ctx.setOffline(true); await page.reload(); await page.waitForSelector("text=Hors connexion", { timeout: 20000 }).catch(() => {});
+    const ouv = await page.evaluate(() => ({ fiches: typeof F !== "undefined" ? F.length : -1, bandeau: document.body.textContent.includes("Hors connexion") }));
+    if (ouv.fiches < 1 || !ouv.bandeau) erreurs.push("ouverture hors connexion : " + JSON.stringify(ouv));
+    await shot("09d-ouverture-hors-connexion"); await ctx.setOffline(false); await page.reload(); await page.waitForSelector(".side");
+  } else {
+    // Sans service worker dans ce test : on vérifie au moins le rechargement des données quand la base est injoignable.
+    const ouv = await page.evaluate(async () => { const rpc = sb.rpc, from = sb.from; const ko = () => Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" } });
+      sb.rpc = ko; sb.from = () => ({ select: () => ({ eq: () => ({ order: ko, then: (r) => ko().then(r) }) }) });
+      const n = F.length; F = []; COMPTE = null; await recharger(); const res = { fiches: F.length, avant: n, compte: !!COMPTE, hors: HORS_CACHE };
+      sb.rpc = rpc; sb.from = from; await recharger(); return res; });
+    if (!ouv.compte || ouv.fiches !== ouv.avant || !ouv.hors) erreurs.push("données gardées sur l'appareil : " + JSON.stringify(ouv));
+  }
   // Tournée
   await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]');
   const picks = await page.$$eval("[data-pick]", (xs) => xs.map((x) => x.dataset.pick));

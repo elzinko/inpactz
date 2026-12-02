@@ -121,3 +121,13 @@ enregistre les fiches et appelle `fichier_lu`, qui ajoute les fiches à la tourn
 Le fichier est supprimé du stockage une fois lu. La lecture ne se fait pas côté serveur : les fonctions Supabase
 sont limitées à 2 s de calcul, trop peu pour l'OCR d'une photo. Pendant l'envoi et la lecture, l'écran reste allumé (Wake Lock).
 Sans la migration 0011, l'import se fait entièrement sur l'appareil, comme avant.
+
+### Hors connexion
+
+L'espace bureau garde les dernières données chargées sur l'appareil (`localStorage` « itz-cache ») et s'ouvre sans réseau.
+Sans réseau, l'import d'une tournée lit les photos sur l'appareil (outils OCR, PDF et calcul de tournée mis en cache par le
+service worker, cache « itinerez-lecture-v1 » à renommer si ces fichiers changent). Fiches et tournées enregistrées attendent dans
+« itz-attente » et partent au retour du réseau (`synchroniser`, à l'événement `online`, au chargement et toutes les 30 s) : les
+adresses sont placées sur la carte à ce moment-là. Avec du réseau, les photos passent par la file partagée (migration 0011) ;
+si le réseau tombe pendant l'envoi, les fichiers restants sont lus sur l'appareil. Les autres modifications (chauffeurs, camions,
+suppressions…) demandent le réseau.

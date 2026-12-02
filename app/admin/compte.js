@@ -22,7 +22,13 @@ const limiteChauffeurs=()=>COMPTE.limite_chauffeurs??Infinity;
 const limiteCamions=()=>COMPTE.limite_camions??Infinity;
 const surLimite=(n,l)=>Number.isFinite(l)?`${n} sur ${l}`:String(n);
 
-function bandeau(){const a=COMPTE.abonnement,e=Facturation.etat(a,COMPTE.acces);
+function bandeau(){return bandeauReseau()+bandeauCompte()}
+/** Hors connexion, ou données en attente d'envoi. */
+function bandeauReseau(){const n=enAttente();
+ if(horsLigne())return `<div class="bulk"><b>Hors connexion</b><span class="small">Les fiches et tournées importées restent sur cet appareil${n?` (${n} en attente)`:""} et partiront au retour du réseau.</span></div>`;
+ if(n)return `<div class="bulk"><b>${n} élément${n>1?"s":""} en attente d'envoi</b><button class="btn sm" data-act="syncNow">Envoyer maintenant</button></div>`;
+ return""}
+function bandeauCompte(){const a=COMPTE.abonnement,e=Facturation.etat(a,COMPTE.acces);
  if(!COMPTE.acces)return `<div class="card warnc"><h3>${I.warn}${esc(e.titre)}</h3><p class="small">${esc(e.detail)}</p><div class="row"><button class="btn pri sm" data-act="sAbonner">S'abonner : ${esc(CONFIG.prix)} par mois</button><button class="btn ghost sm" data-nav="compte">Voir le compte</button></div></div>`;
  if(a&&a.statut==="essai"&&a.offre==="essai"&&S.view!=="compte"){const j=Math.ceil((new Date(a.fin_essai)-Date.now())/864e5);
   if(j<=5)return `<div class="bulk"><b>Essai gratuit : ${j} jour${j>1?"s":""} restant${j>1?"s":""}</b><button class="btn sm" data-act="sAbonner">S'abonner</button></div>`}
@@ -91,6 +97,7 @@ async function exporterXlsx(){await chargerScript("/vendor/xlsx/xlsx.full.min.js
 const num=id=>{const x=parseFloat(String($("#"+id)?.value||"").replace(",","."));return Number.isFinite(x)?x:null};
 async function actionCompte(a,el){
  switch(a){
+  case "syncNow":await envoyerAttente(true);return true;
   case "logout":Suivi.oublier();await sb.auth.signOut();location.replace("/connexion.html");return true;
   case "exportJson":telecharger(nomFichier("json"),JSON.stringify(exportDonnees(),null,1),"application/json");Suivi.evenement("donnees_exportees",{format:"json"});return true;
   case "exportXlsx":try{await exporterXlsx();Suivi.evenement("donnees_exportees",{format:"xlsx"})}catch(e){toast(messageErreur(e),4500)}return true;
@@ -128,9 +135,11 @@ async function actionCompte(a,el){
 /* ---------- démarrage ---------- */
 (async()=>{
  if(!sb){$("#main").innerHTML=`<div class="empty">Service pas encore configuré (lib/config.js).</div>`;return}
- const {data:{session}}=await sb.auth.getSession();
- if(!session){location.replace("/connexion.html?suite="+encodeURIComponent(location.pathname));return}
- S.email=session.user.email;S.uid=session.user.id;
+ let session=null;try{({data:{session}}=await sb.auth.getSession())}catch(e){}
+ // Sans réseau, la session peut ne pas se renouveler : on ouvre quand même avec les données gardées sur l'appareil.
+ const cache=(()=>{try{return JSON.parse(localStorage.getItem("itz-cache")||"null")}catch(e){return null}})();
+ if(!session&&!(horsLigne()&&cache)){location.replace("/connexion.html?suite="+encodeURIComponent(location.pathname));return}
+ S.email=session?session.user.email:"";S.uid=session?session.user.id:null;
  $("#main").innerHTML=`<div class="empty">Chargement…</div>`;
  try{await chargerCompte();if(COMPTE)await chargerTout()}catch(e){$("#main").innerHTML=`<div class="empty">Impossible de charger les données : ${esc(messageErreur(e))}. <button class="btn sm" onclick="location.reload()">Réessayer</button></div>`;return}
  Suivi.identifier(S.uid,COMPTE?EID():null,COMPTE&&COMPTE.abonnement?COMPTE.abonnement.offre:null);

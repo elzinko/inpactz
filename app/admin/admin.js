@@ -285,7 +285,7 @@ function recalculer(){const d=S.td;if(!d)return;clearTimeout(calcT);const sel=[.
 /* ---------- enregistrement ---------- */
 async function enr(fn,ok){S.busy=true;try{await fn();if(ok)toast(ok);return true}catch(e){console.error(e);toast(messageErreur(e),4500);await recharger();return false}finally{S.busy=false;render()}}
 async function recharger(){try{await chargerCompte();if(COMPTE)await chargerTout()}catch(e){console.error(e)}}
-async function placerFiche(f,force){if(!force&&aPos(f))return;const q=requeteAdresse(f);if(q.length<4)return;
+async function placerFiche(f,force){if(!force&&aPos(f))return;if(horsLigne())return;const q=requeteAdresse(f);if(q.length<4)return;
  try{const r=await geocoder(q,DEPOT);if(r){f.lat=r.lat;f.lon=r.lon;if(!f.cp&&r.cp)f.cp=r.cp;if(!f.ville&&r.ville)f.ville=r.ville}}catch(e){toast(e.message)}}
 /** Place en arrière-plan les fiches importées sans position. */
 async function placerEnFond(ids){const fs=ids.map(G).filter(f=>f&&!aPos(f));let n=0;
@@ -313,13 +313,14 @@ async function enregistrerLus(lus,idx,bilan,maj){const prises=[],neuves=[];
   if(!l.nom)l.nom=l.ville?"À compléter ("+l.ville+")":"À compléter";
   neuves.push(l);prises.push(l);if(cle.length>=9)idx.set(cle,l)}
  for(const [j,o] of neuves.entries()){maj(`Placement sur la carte${neuves.length>1?` (${j+1}/${neuves.length})`:""}`,.75+.2*j/neuves.length);
-  if(o.adr||o.ville)await placerFiche(o,true);if(aPos(o))o.dech=nearestDech(o);else bilan.ko++}
+  if(o.adr||o.ville)await placerFiche(o,true);if(aPos(o))o.dech=nearestDech(o);else if(horsLigne())bilan.plus=(bilan.plus||0)+1;else bilan.ko++}
  if(neuves.length){maj("Enregistrement",.97);await sauverPlusieurs("fiches",neuves);F.unshift(...neuves);bilan.neuves+=neuves.length}
  return prises}
 function bilanTexte(b){const parts=[];
  if(b.neuves)parts.push(`${b.neuves} fiche${b.neuves>1?"s":""} enregistrée${b.neuves>1?"s":""}`);
  if(b.connues)parts.push(`${b.connues} déjà connue${b.connues>1?"s":""}`);
  if(b.ko)parts.push(`${b.ko} adresse${b.ko>1?"s":""} à vérifier`);
+ if(b.plus)parts.push(`${b.plus} adresse${b.plus>1?"s":""} placée${b.plus>1?"s":""} sur la carte au retour du réseau`);
  if(b.vides)parts.push(`${b.vides} fichier${b.vides>1?"s":""} sans texte lisible`);
  return parts.join(", ")}
 /** Lecture sur cet appareil (onglet Fiches, ou tournée quand la base n'a pas encore la file d'import). */
@@ -403,7 +404,8 @@ document.addEventListener("click",async e=>{
   case "saveTour":{readTd();const d=S.td;if(el.dataset.s==="1"&&!(d.date&&d.cam&&d.ch)){toast("Il faut un jour, un camion et un chauffeur pour envoyer.");return}
    const sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);let ids=ordreCourant(d,sel);const cle=sel.slice().sort().join()+"|"+d.dech+"|"+d.cam+(d.manuel?"|"+ids.join():"");
    await enr(async()=>{let trace=d.trace||[];
-    if(d.cle!==cle||!trace.length){if(d.manuel)trace=await tracerOrdre(ids,d.dech,d.cam);else{const r=await calculerTournee(sel,d.dech,d.cam);ids=r.ordre;trace=r.trace}}
+    if(horsLigne()){ids=ordreCourant(d,sel);trace=[]}  // sans réseau : ordre actuel, itinéraire calculé au retour du réseau
+    else if(d.cle!==cle||!trace.length){if(d.manuel)trace=await tracerOrdre(ids,d.dech,d.cam);else{const r=await calculerTournee(sel,d.dech,d.cam);ids=r.ordre;trace=r.trace}}
     let t=d.id&&T(d.id);const neu=!t;if(neu)t={id:uid(),st:{},i:0};
     const n={...t,imp:null,nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:el.dataset.s==="1"||!!t.envoyee};
     if(n.envoyee)n.prog="";if(!n.date){n.envoyee=false;n.prog=""}
