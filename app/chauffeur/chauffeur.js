@@ -7,8 +7,8 @@ const CT=()=>T(S.tour);
 function render(){
  $("#sub").textContent=S.me?`${S.entNom?S.entNom+" · ":""}${CHn(S.me)}`:"Appli chauffeur";
  $("#topR").innerHTML=S.me?`<button class="btn ghost sm" data-act="logout">${I.out}Sortir</button>`:"";
- $("#main").innerHTML=!sb?`<div class="empty">Service pas encore configuré.</div>`:!S.me?(S.jeton&&!S.charge?`<div class="empty">Chargement…</div>`:login()):CT()?tourView():S.past?pastView():home();
- $("#bottom").innerHTML=S.me&&CT()&&S.mode==="un"&&seq(CT()).length?dock():"";
+ $("#main").innerHTML=!sb?`<div class="empty">Service pas encore configuré.</div>`:!S.me?(S.jeton&&!S.charge?`<div class="empty">Chargement…</div>`:login()):CT()?(S.synth?synthView():tourView()):S.past?pastView():home();
+ $("#bottom").innerHTML=S.me&&CT()&&!S.synth&&S.mode==="un"&&seq(CT()).length?dock():"";
  monterCartes();
 }
 function login(){
@@ -86,26 +86,44 @@ async function viderDonnees(){if(envoiDonnees||!S.jeton||!sb)return;envoiDonnees
 /* ---------- départ et retour au dépôt ----------
    Heures réelles pointées par le chauffeur (servent au bilan). Hors réseau, le pointage attend sur le téléphone avec son heure. */
 const filePointages=()=>{try{return JSON.parse(LS.get("ch-pointages")||"[]")}catch(e){return[]}};
-const pointagesEnAttente=tid=>{const o={};filePointages().filter(x=>x.t===tid).forEach(x=>{const d=x.q==="depart";o[d?"parti":"rentre"]=x.le;if(!x.le)o[d?"kmDep":"kmRet"]=null;else if(x.km!=null)o[d?"kmDep":"kmRet"]=x.km});return o};
+const pointagesEnAttente=tid=>{const o={};filePointages().filter(x=>x.t===tid).forEach(x=>{if(x.q==="remarque"){o.remarque=x.txt;return}const d=x.q==="depart";o[d?"parti":"rentre"]=x.le;if(!x.le)o[d?"kmDep":"kmRet"]=null;else if(x.km!=null)o[d?"kmDep":"kmRet"]=x.km});return o};
 function pointer(t,q,le,km){const d=q==="depart";t[d?"parti":"rentre"]=le;if(!le)t[d?"kmDep":"kmRet"]=null;else if(km!=null)t[d?"kmDep":"kmRet"]=km;
  const f=filePointages().filter(x=>!(x.t===t.id&&x.q===q));f.push({t:t.id,q,le,km:le?t[d?"kmDep":"kmRet"]:null});LS.set("ch-pointages",JSON.stringify(f));viderPointages().then(render)}
+function remarquer(t,txt){t.remarque=txt;const f=filePointages().filter(x=>!(x.t===t.id&&x.q==="remarque"));f.push({t:t.id,q:"remarque",txt});LS.set("ch-pointages",JSON.stringify(f));viderPointages().then(render)}
 let envoiPointages=false;
 async function viderPointages(){if(envoiPointages||!S.jeton||!sb)return;envoiPointages=true;
- try{for(const x of filePointages()){const {error}=await sb.rpc("chauffeur_pointer",{p_jeton:S.jeton,p_tournee:x.t,p_quoi:x.q,p_quand:x.le,p_compteur:x.km??null});
+ try{for(const x of filePointages()){const {error}=x.q==="remarque"?await sb.rpc("chauffeur_remarque",{p_jeton:S.jeton,p_tournee:x.t,p_texte:x.txt}):await sb.rpc("chauffeur_pointer",{p_jeton:S.jeton,p_tournee:x.t,p_quoi:x.q,p_quand:x.le,p_compteur:x.km??null});
    if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;if(error)console.warn(error);
-   LS.set("ch-pointages",JSON.stringify(filePointages().filter(y=>!(y.t===x.t&&y.q===x.q&&y.le===x.le))))}}
+   LS.set("ch-pointages",JSON.stringify(filePointages().filter(y=>JSON.stringify(y)!==JSON.stringify(x))))}}
  finally{envoiPointages=false}}
 const enAttenteP=(t,q)=>filePointages().some(x=>x.t===t.id&&x.q===q);
 const champCompteur=(q,val,ph)=>`<label class="f compteur">Compteur du camion (km)<input type="text" inputmode="numeric" id="cpt-${q}" value="${val!=null?val:""}" placeholder="${ph!=null?"au moins "+ph:"ex. 123456"}" autocomplete="off"></label>`;
 function blocDepart(t){if(!t.pointe)return"";
  if(t.parti)return `<p class="small muted pointage">${I.clock}<span>Parti du dépôt à <b>${heureDe(t.parti)}</b>${t.kmDep!=null?` · compteur <b>${nb(t.kmDep)} km</b>`:""}${enAttenteP(t,"depart")?" · en attente d'envoi":""}</span></p>
-  ${t.kmDep==null&&!t.rentre?`<div class="pointer petit">${champCompteur("depart",t.compteur,null)}<button class="btn" data-act="pointer" data-q="depart">Noter</button></div>`:""}`;
+  ${(t.kmDep==null||S.corrDep===t.id)&&!t.rentre?`<div class="pointer petit">${champCompteur("depart",t.kmDep??t.compteur,null)}<button class="btn" data-act="pointer" data-q="depart">Noter</button></div>`
+   :t.kmDep!=null&&!t.rentre?`<button class="btn ghost sm lien" data-act="corrDep">Corriger le compteur de départ</button>`:""}`;
  return `<div class="pointer"><span>${I.truck}<span><b>Au départ du dépôt</b><br><span class="small muted">L'heure et le compteur sont notés pour le bilan.</span></span></span>
   <div class="pointer-f">${champCompteur("depart",t.compteur,null)}<button class="btn pri" data-act="pointer" data-q="depart">Je pars</button></div></div>`}
-function blocRetour(t){if(!t.pointe)return"";
+const boutonSynth=t=>t.pointe?`<button class="btn full" data-act="synth">${I.doc}Fiche de synthèse et remarque</button>`:"";
+function blocRetour(t){if(!t.pointe)return"";return blocRetour0(t)+boutonSynth(t)}
+function blocRetour0(t){
  if(t.rentre)return `<div class="pointer fait"><span>${I.check}<span><b>Rentré au dépôt à ${heureDe(t.rentre)}</b>${tempsReel(t)||kmReel(t)!=null?`<br><span class="small muted">Tournée faite${tempsReel(t)?` en ${fdur(tempsReel(t))}`:""}${kmReel(t)!=null?`, ${nb(kmReel(t))} km au compteur`:""}</span>`:""}${enAttenteP(t,"retour")?`<br><span class="small muted">En attente d'envoi</span>`:""}</span></span><button class="btn ghost sm" data-act="pointer" data-q="retour" data-v="0">Annuler</button></div>`;
  return `<div class="pointer"><span>${I.truck}<span><b>Retour au dépôt</b><br><span class="small muted">Touchez en arrivant : l'heure et le compteur sont notés.</span></span></span>
   <div class="pointer-f">${champCompteur("retour",null,t.kmDep)}<button class="btn pri" data-act="pointer" data-q="retour">Je suis rentré</button></div></div>`}
+
+/* ---------- fiche de synthèse (à montrer à la déchetterie) ---------- */
+function synthView(){const t=CT(),s=synthese(t),D_=t.dech&&D(t.dech),nom=id=>{const g=G(id);return g?(g.isDech?g.nom:fullName(g)):""};
+ return `<button class="btn ghost sm" style="padding-left:2px;align-self:flex-start" data-act="synth" data-v="0">← La tournée</button>
+ <h2>Fiche de synthèse</h2>
+ <p class="small muted" style="margin:0">${longDate(t.date)} · ${esc(CAMn(t.cam))} · ${equipe(t).map(esc).join(", ")}${D_?` · ${esc(D_.nom)}`:""}</p>
+ <div class="card synth"><h3>Ramassé</h3>
+  ${s.cats.length?`<table class="syn">${s.cats.map(e=>`<tr><th>${esc(e.lib)}</th><td>${valUnite(e)}</td></tr>`).join("")}</table>`:`<p class="small muted">Aucune quantité saisie sur les étapes faites.</p>`}
+  ${s.autres.length?`<table class="syn petit">${s.autres.map(e=>`<tr><th>${esc(e.lib)}</th><td>${valUnite(e)}</td></tr>`).join("")}</table>`:""}</div>
+ <div class="card"><div class="kv"><span><b>${s.faits.length}</b>fait${s.faits.length>1?"s":""}</span><span><b>${s.pasFaits.length}</b>pas fait${s.pasFaits.length>1?"s":""}</span><span><b>${s.sautes.length}</b>pas allé${s.sautes.length>1?"s":""}</span>${s.restants.length?`<span><b>${s.restants.length}</b>à traiter</span>`:""}</div>
+  ${[...s.pasFaits,...s.sautes].length?`<ul class="small" style="margin:8px 0 0;padding-left:18px">${[...s.pasFaits,...s.sautes].map(id=>`<li>${esc(nom(id))} : ${ST_LIB[t.st[id]]}${t.motifs[id]?` (${esc(t.motifs[id])})`:""}</li>`).join("")}</ul>`:""}
+  <p class="small" style="margin:8px 0 0">${t.parti?`Départ ${heureDe(t.parti)}`:"Départ non noté"}${t.rentre?` · retour ${heureDe(t.rentre)}`:""}${t.kmDep!=null?` · compteur ${nb(t.kmDep)}${t.kmRet!=null?` → ${nb(t.kmRet)} km (${nb(kmReel(t)??0)} km)`:" km"}`:""}</p></div>
+ <div class="card"><label class="f">Remarque<textarea id="remarque" rows="4" maxlength="2000" placeholder="ex. bac cassé rue Grande, client absent, benne pleine…">${esc(t.remarque||"")}</textarea></label>
+  <button class="btn pri" style="align-self:flex-start" data-act="saveRemarque">Enregistrer la remarque</button></div>`}
 
 /* ---------- photo de preuve ----------
    Prise au passage, réduite et horodatée sur l'image, puis envoyée ; hors réseau, elle attend sur le téléphone. */
@@ -152,7 +170,7 @@ function appliquer(d){
   const cam=x.camion?{id:"k"+x.id,nom:x.camion.nom,desc:x.camion.descr}:null;if(cam)CAM.push(cam);
   const eq=(x.equipiers||[]).map((n,i)=>{const e={id:`e${i}-${x.id}`,nom:n};EQ.push(e);return e.id});retenirTrace(x.trace);
   const a=anc.get(x.id),st={...(x.statuts||{}),...attente(x.id)};
-  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,kmDep:x.km_depart??null,kmRet:x.km_retour??null,compteur:x.camion&&x.camion.compteur||null,motifs:{...(x.motifs||{}),...motifsEnAttente(x.id)},...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
+  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,kmDep:x.km_depart??null,kmRet:x.km_retour??null,remarque:x.remarque||"",compteur:x.camion&&x.camion.compteur||null,motifs:{...(x.motifs||{}),...motifsEnAttente(x.id)},...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
  F=[...fm.values()];fileDonnees().forEach(x=>{const f=F.find(y=>y.id===x.f);if(f)f.donnees={...(f.donnees||{}),...x.d}});DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
 async function charger(){if(!S.jeton||!sb)return;
  const {data,error}=await sb.rpc("chauffeur_tournees",{p_jeton:S.jeton});
@@ -190,8 +208,11 @@ document.addEventListener("click",async e=>{
    if(error){toast(error.message,4000);return}if(!data){toast("Code incorrect");$("#pin").value="";return}
    S.jeton=data;LS.set("ch-jeton",data);Suivi.evenement("chauffeur_connexion");S.charge=false;render();await charger();break}
   case "logout":go(deconnecter);break;
-  case "open":go(()=>{S.tour=el.dataset.id;S.mode="un"});break;
-  case "home":go(()=>{S.tour=null;S.past=false});charger();break;
+  case "open":go(()=>{S.tour=el.dataset.id;S.mode="un";S.synth=false});break;
+  case "home":go(()=>{S.tour=null;S.past=false;S.synth=false});charger();break;
+  case "synth":go(()=>S.synth=el.dataset.v!=="0");break;
+  case "saveRemarque":{const txt=($("#remarque")?.value||"").trim().slice(0,2000);remarquer(t,txt);toast(navigator.onLine?"Remarque enregistrée":"Gardée sur le téléphone : envoi au retour du réseau");render();break}
+  case "corrDep":S.corrDep=t.id;render();setTimeout(()=>$("#cpt-depart")?.focus(),0);break;
   case "past":go(()=>S.past=true);break;
   case "mode":go(()=>S.mode=el.dataset.m);break;
   case "prev":if(t.i>0){t.i--;noterEtape(t)}render();break;
@@ -204,6 +225,9 @@ document.addEventListener("click",async e=>{
    if(champ&&champ.value.trim()!==""){k=Math.round(+champ.value.replace(/\s/g,"").replace(",","."));if(!Number.isFinite(k)||k<0||k>9999999){toast("Compteur illisible.");champ.focus();return}}
    if(k!=null&&q==="retour"&&t.kmDep!=null&&k<t.kmDep){toast(`Le compteur au retour doit être au moins celui du départ (${nb(t.kmDep)} km).`,4500);champ.focus();return}
    if(k!=null&&q==="depart"&&t.kmRet!=null&&k>t.kmRet){toast(`Le compteur au départ dépasse celui du retour (${nb(t.kmRet)} km).`,4500);champ.focus();return}
+   // Plus bas que le dernier relevé du camion : accepté après confirmation (le relevé précédent était peut-être faux).
+   if(k!=null&&q==="depart"&&t.compteur!=null&&k<t.compteur&&S.confCpt!==t.id+":"+k){S.confCpt=t.id+":"+k;toast(`Plus bas que le dernier relevé de ce camion (${nb(t.compteur)} km). Touchez encore pour confirmer.`,5000);return}
+   S.confCpt=null;if(q==="depart")S.corrDep=null;
    const deja=q==="depart"?t.parti:t.rentre,le=efface?null:(deja||new Date().toISOString());pointer(t,q,le,efface?null:k);
    toast(efface?(q==="retour"?"Retour annulé":"Départ annulé"):deja?"Compteur noté":q==="retour"?`Retour au dépôt noté à ${heureDe(le)}`:`Départ noté à ${heureDe(le)}`);render();break}
   case "sautOui":S.saut=el.dataset.id;render();setTimeout(()=>$("#motif")?.focus(),0);break;

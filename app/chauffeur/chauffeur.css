@@ -55,3 +55,6 @@ main .map.stick{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-
 .pointer{flex-wrap:wrap}.pointer-f{display:flex;align-items:flex-end;gap:8px;flex:1 1 100%}.pointer-f .compteur,.pointer.petit .compteur{flex:1;margin:0}
 .pointer.petit{padding:10px 12px}.saut{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--line);padding-top:10px}
 .stepcard.skip{border-color:var(--muted);border-style:dashed}
+.synth h3{margin:0 0 6px}.syn{width:100%;border-collapse:collapse}.syn th{text-align:left;font-weight:600;padding:8px 0;border-bottom:1px solid var(--line)}
+.syn td{text-align:right;font:700 1.35rem var(--f-mono);padding:8px 0;border-bottom:1px solid var(--line);white-space:nowrap}.syn.petit td{font-size:1rem}.syn.petit{margin-top:10px}
+.lien{align-self:flex-start;text-decoration:underline;min-height:0;padding:0 2px}

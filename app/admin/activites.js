@@ -52,14 +52,15 @@ function editeurChamps(cs){const opt=(l,v)=>l.map(([k,t])=>`<option value="${k}"
  ${cs.length?`<ol class="champs">${cs.map((c,k)=>`<li><div class="grid2"><label class="f">Intitulé<input type="text" id="yc-lib-${k}" value="${esc(c.libelle)}" placeholder="ex. Volume estimé"></label>
   <label class="f">Nature<select id="yc-type-${k}" data-yc="${k}">${opt(TYPES_CHAMP,c.type)}</select></label></div>
   ${c.type==="choix"||c.type==="multiple"?`<label class="f">Choix possibles, séparés par des virgules<input type="text" id="yc-opt-${k}" value="${esc((c.options||[]).join(", "))}" placeholder="ex. Maison, Immeuble, Garage"></label>`:""}
-  ${c.type==="nombre"?`<label class="f">Unité<input type="text" id="yc-unite-${k}" value="${esc(c.unite||"")}" placeholder="ex. m³, €, kg"></label>`:""}
+  ${c.type==="nombre"?`<div class="grid2"><label class="f">Unité<input type="text" id="yc-unite-${k}" value="${esc(c.unite||"")}" placeholder="ex. m³, €, kg"></label>
+  <label class="f">Catégorie de la fiche de synthèse<input type="text" id="yc-cat-${k}" value="${esc(c.categorie||"")}" placeholder="ex. Incinérables, Gravats" list="cats-synth"></label></div>`:""}
   <div class="between"><label class="f">Qui<select id="yc-qui-${k}">${opt(QUI_CHAMP,c.qui||"bureau")}</select></label>
   <span class="row" style="gap:2px;flex-wrap:nowrap;align-self:flex-end"><button class="btn ghost sm" data-act="ycMv" data-k="${k}" data-n="-1" aria-label="Monter" ${k?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="ycMv" data-k="${k}" data-n="1" aria-label="Descendre" ${k<cs.length-1?"":"disabled"}>▼</button><button class="btn ghost sm danger" data-act="ycDel" data-k="${k}" aria-label="Retirer ce champ">${I.trash}</button></span></div>
   <details class="small"><summary>Lecture des photos</summary><label class="f">Autres intitulés sur les documents, séparés par des virgules<input type="text" id="yc-alias-${k}" value="${esc(c.alias||"")}" placeholder="ex. Vol., Volume"></label></details></li>`).join("")}</ol>`:`<p class="small">Aucun champ particulier.</p>`}</div>`}
 const listeOptions=s=>[...new Set(String(s||"").split(/[,;\n]/).map(x=>x.trim()).filter(Boolean))];
 function lireChampsType(){const cs=S.form.champs||[];cs.forEach((c,k)=>{const v=id=>$(`#yc-${id}-${k}`);if(!v("lib"))return;
   c.libelle=v("lib").value.trim();c.type=v("type").value;c.qui=v("qui").value;c.alias=v("alias").value.trim();
-  if(v("opt"))c.options=listeOptions(v("opt").value);if(v("unite"))c.unite=v("unite").value.trim()});return cs}
+  if(v("opt"))c.options=listeOptions(v("opt").value);if(v("unite"))c.unite=v("unite").value.trim();if(v("cat"))c.categorie=v("cat").value.trim()});return cs}
 function lireType(){lireChampsType();const y=S.form;y.nom=$("#y-nom").value.trim();y.descr=$("#y-descr").value.trim();y.duree=Math.max(0,Math.min(600,Math.round(+$("#y-duree").value||0)));y.couleur=$("#y-couleur").value||y.couleur}
 async function enregistrerType(y,msg){await enr(async()=>{await sauver("types_intervention",y);const ex=TY(y.id);if(ex)Object.assign(ex,y);else TYPES.push({...y});S.panel=null},msg)}
 async function actionActivites(a,el){
@@ -193,6 +194,9 @@ function lancerModele(m){const pl=S.view==="planning";
  toast(pl?`Tournée prête pour le ${fdate(S.pday)} : vérifiez puis enregistrez`:"Tournée prête : choisissez le jour puis enregistrez",4000)}
 async function actionModeles(a,el){
  switch(a){
+  case "voirSynth":readTd();S.synthId=el.dataset.id;S.synthBack=S.back;S.view="synthese";render();scrollTo({top:0});return true;
+  case "synthRetour":{const t=T(S.synthId);S.view=S.synthBack||"tournees";if(t){openTourEditor(t);S.back=S.synthBack||"tournees"}render();scrollTo({top:0});return true}
+  case "imprimer":window.print();return true;
   case "lancerModele":{if(S.view==="tedit"&&S.td&&S.td.estModele)readTd();const m=MODELES.find(x=>x.id===el.dataset.id);if(!m)return true;
    if(S.view==="tedit")S.view="tournees";lancerModele(m);return true}
   case "versModele":{readTd();const d=S.td;S.td={...d,id:null,estModele:true,modele:"",depuis:"",date:"",sel:new Set(d.sel),ord:[...(d.ord||[])],trace:d.trace,manuel:true};S.back="tournees";render();scrollTo({top:0});setTimeout(()=>$("#td-modele")?.focus(),0);toast("Donnez-lui un nom puis enregistrez la tournée type",4000);return true}
@@ -214,3 +218,33 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
  if(a==="ficheType"&&S.panel==="fiche"){readPanel();S.form.type_id=b.dataset.id;render()}
  else if(a==="tpy"&&S.td){readTd();S.tpy=S.tpy===b.dataset.id?"":b.dataset.id;const y=scrollY;render();scrollTo({top:y})}
  else if(a==="pickAll"&&S.td){readTd();const d=S.td;listePick(d).forEach(f=>d.sel.add(f.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date);recalculer();const y=scrollY;render();scrollTo({top:y})}});
+
+/* ---------- fiche de synthèse de la tournée (bureau, imprimable) ----------
+   Quantités par catégorie (champs « nombre » des types rangés dans une catégorie), autres totaux (ex. montants encaissés),
+   équipe, horaires, kilomètres, détail de chaque intervention et remarque du chauffeur. */
+const catsConnues=()=>[...new Set(TYPES.flatMap(y=>(y.champs||[]).map(c=>(c.categorie||"").trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,"fr"));
+function syntheseAdmin(){const t=T(S.synthId);if(!t)return `<div class="empty">Tournée introuvable.</div>`;
+ const s=synthese(t),tp=tempsTournee(t),kt=kmTournee(t),y=TY(t.type),dh=t.dech&&D(t.dech),hm=iso=>iso?heureDe(iso):"—";
+ const ligne=(id,j)=>{const g=G(id);if(!g)return"";const st=t.st[id],cs=g.isDech?[]:champsDe(g.type_id||t.type),d=g.donnees||{};
+  const vals=cs.filter(c=>!vide(d[c.id])).map(c=>`<span class="nw">${esc(c.libelle)} : <b>${esc(valeurLisible(c,d[c.id]))}</b></span>`).join(" · ");
+  return `<tr><td class="mono">${g.isDech?"Dé":j+1}</td><td><b>${esc(g.isDech?g.nom:fullName(g))}</b><br><span class="small muted">${esc(g.adr)}, ${esc(g.cp)} ${esc(g.ville)}</span></td>
+   <td>${g.isDech?"Déchetterie":esc(TY(g.type_id)?.nom||y?.nom||"")}</td><td class="nw">${st?ST_LIB[st]:"Non traité"}${t.motifs[id]?`<br><span class="small">${esc(t.motifs[id])}</span>`:""}${preuveDe(t.id,id)?`<br><span class="small muted">Photo</span>`:""}</td><td class="small">${vals||'<span class="muted">—</span>'}</td></tr>`};
+ return `<div class="row noprint" style="justify-content:space-between"><button class="btn ghost sm" style="padding-left:2px" data-act="synthRetour">← La tournée</button><button class="btn pri" data-act="imprimer">${I.dl}Imprimer ou enregistrer en PDF</button></div>
+ <article class="synthese">
+ <header class="between"><div><p class="small muted" style="margin:0">${esc(COMPTE.entreprise.nom)}</p><h2>Fiche de synthèse</h2><p style="margin:0"><b>${esc(tName(t))}</b>${y?` · ${esc(y.nom)}`:""} · ${t.date?new Date(t.date+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"non datée"}</p></div><span class="chip ${statut(t)[1]}">${statut(t)[0]}</span></header>
+ <div class="sgrid">
+  <div><h3>Équipe</h3><p>${equipe(t).map(esc).join(", ")}<br>Camion : <b>${esc(CAMn(t.cam))}</b>${dh?`<br>Déchetterie : <b>${esc(dh.nom)}</b>`:""}</p></div>
+  <div><h3>Horaires</h3><p>Départ prévu : ${t.depart||DEPART_DEFAUT}<br>Parti : <b>${hm(t.parti)}</b> · rentré : <b>${hm(t.rentre)}</b><br>Durée : <b>${fdur(tp.min)}</b> ${tp.reel?"(réelle)":"(estimée)"}</p></div>
+  <div><h3>Kilomètres</h3><p>Compteur : ${t.kmDep!=null?nb(t.kmDep):"—"} → ${t.kmRet!=null?nb(t.kmRet):"—"}<br><b>${nb(kt.km)} km</b> ${kt.reel?"(au compteur)":"(estimés)"}</p></div>
+  <div><h3>Étapes</h3><p>${s.faits.length} faite${s.faits.length>1?"s":""} · ${s.pasFaits.length} pas faite${s.pasFaits.length>1?"s":""} · ${s.sautes.length} pas allé${s.sautes.length>1?"s":""}${s.restants.length?` · ${s.restants.length} non traitée${s.restants.length>1?"s":""}`:""}</p></div>
+ </div>
+ <div class="sgrid deux"><div><h3>Ramassé</h3>${s.cats.length?`<table class="dt syn">${s.cats.map(e=>`<tr><th>${esc(e.lib)}</th><td class="mono">${valUnite(e)}</td></tr>`).join("")}</table>`:`<p class="small muted">Aucune quantité saisie. Rangez les champs « nombre » des types dans une catégorie (Compte, Types d'intervention).</p>`}</div>
+  <div><h3>Autres totaux</h3>${s.autres.length?`<table class="dt syn">${s.autres.map(e=>`<tr><th>${esc(e.lib)}</th><td class="mono">${valUnite(e)}</td></tr>`).join("")}</table>`:`<p class="small muted">—</p>`}</div></div>
+ <h3>Remarque du chauffeur</h3><p class="remarque">${t.remarque?esc(t.remarque).replace(/\n/g,"<br>"):'<span class="muted">Aucune remarque.</span>'}</p>
+ <h3>Détail des interventions</h3>
+ <div class="tblw"><table class="dt"><thead><tr><th>#</th><th>Client</th><th>Type</th><th>Statut</th><th>Saisies</th></tr></thead><tbody>${seq(t).map(ligne).join("")}</tbody></table></div>
+ <p class="small muted">Édité le ${new Date().toLocaleString("fr-FR",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})} avec Itinerez.</p>
+ </article>`}
+// Suggestions de catégories dans l'éditeur de type.
+document.addEventListener("focusin",e=>{if(!/^yc-cat-/.test(e.target.id||""))return;let l=document.getElementById("cats-synth");if(!l){l=document.createElement("datalist");l.id="cats-synth";document.body.append(l)}
+ l.innerHTML=[...new Set([...catsConnues(),"Incinérables","Non incinérables","Gravats et inertes","Végétaux","Métaux"])].map(c=>`<option value="${esc(c)}">`).join("")});

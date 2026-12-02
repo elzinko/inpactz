@@ -179,3 +179,12 @@ body.glisse-en-cours{user-select:none;cursor:grabbing}
 .bstats{flex-wrap:wrap}
 @media(max-width:900px){.tabs.nav button{font-size:.66rem}}
 .typuces{gap:6px;flex-wrap:wrap}.typuces .btn{gap:6px}.typuces .btn.on{border-color:var(--sp);color:var(--sp);background:color-mix(in srgb,var(--sp) 10%,transparent)}
+.synthese{display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px}
+.synthese h2{margin:2px 0}.synthese h3{margin:0 0 4px}.synthese p{margin:0}.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.sgrid.deux{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.synthese .syn th{text-align:left;font-weight:600}.synthese .syn td{text-align:right;font-weight:700}
+.synthese .remarque{white-space:normal;background:var(--surface2);border-radius:8px;padding:10px 12px}
+@media print{
+ :root,:root[data-theme]{--bg:#fff;--surface:#fff;--surface2:#f1f3f1;--ink:#111;--muted:#555;--line:#ccc;color-scheme:light}
+ body{background:#fff}.side,.tabs,.mtop,.noprint,#layer,.bandeau{display:none!important}.shell{display:block}main{padding:0!important;max-width:none!important}
+ .synthese{border:0;padding:0}.synthese .dt tr{break-inside:avoid}.chip{border:1px solid #999}
+}

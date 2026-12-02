@@ -127,6 +127,10 @@ select essai(format('select chauffeur_pointer(%L, %L, ''retour'', now(), 119000)
 select (chauffeur_pointer(:'jeton', :'t1', 'retour', now(), 120065)->>'km_retour')::int = 120065 as x \gset
 select (chauffeur_tournees(:'jeton')->'tournees'->0->'camion'->>'compteur')::int = 120065 and :'x' as ok_cpt_retour \gset
 \if :ok_cpt_retour \else \echo 'ÉCHEC compteur au retour ou dernier compteur connu' \quit \endif
+-- Remarque de fin de tournée (fiche de synthèse).
+select chauffeur_remarque(:'jeton', :'t1', '  Benne pleine  ') = 'Benne pleine' as x \gset
+select :'x' and chauffeur_tournees(:'jeton')->'tournees'->0->>'remarque' = 'Benne pleine' as ok_remarque \gset
+\if :ok_remarque \else \echo 'ÉCHEC remarque du chauffeur' \quit \endif
 -- Étape sautée (« je n'y vais pas ») avec motif ; le motif disparaît si l'étape est finalement faite.
 select chauffeur_marquer(:'jeton', :'t1', :'f1', 'saute', null, 'Route barrée')->>:'f1' = 'saute' as x \gset
 select :'x' and chauffeur_tournees(:'jeton')->'tournees'->0->'motifs'->>:'f1' = 'Route barrée' as ok_saute \gset

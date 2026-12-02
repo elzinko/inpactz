@@ -108,6 +108,17 @@ const typeChip=(id,court)=>{const y=TY(id);return y?`<span class="chip ty" style
 const TYPES_CHAMP=[["texte","Texte"],["long","Texte long"],["nombre","Nombre"],["date","Date"],["heure","Heure"],["case","Case à cocher"],["choix","Choix dans une liste"],["multiple","Plusieurs choix"],["telephone","Téléphone"],["email","E-mail"]];
 const QUI_CHAMP=[["bureau","Bureau seulement"],["voit","Montré au chauffeur"],["remplit","Rempli par le chauffeur"]];
 const champsDe=typeId=>{const y=TY(typeId);return y&&Array.isArray(y.champs)?y.champs:[]};
+/** Fiche de synthèse d'une tournée : sur les arrêts faits, total des champs « nombre » rangés dans une catégorie
+   (ex. m³ d'incinérables, de gravats…) et des autres champs « nombre » remplis par le chauffeur (ex. montants encaissés). */
+function synthese(t){const cats={},autres={},add=(o,k,lib,unite,v)=>{const e=o[k]=o[k]||{lib,unite,v:0,n:0};e.v+=v;e.n++};
+ t.ids.forEach(id=>{if(t.st[id]!=="ok")return;const g=G(id);if(!g)return;const y=TY(g.type_id)||TY(t.type);if(!y)return;const d=g.donnees||{};
+  (y.champs||[]).filter(c=>c.type==="nombre").forEach(c=>{if(vide(d[c.id]))return;const v=+d[c.id];if(!Number.isFinite(v))return;
+   const cat=(c.categorie||"").trim();if(cat)add(cats,cat.toLowerCase()+"|"+(c.unite||""),cat,c.unite||"",v);
+   else if(c.qui==="remplit")add(autres,c.libelle.toLowerCase()+"|"+(c.unite||""),c.libelle,c.unite||"",v)})});
+ const tri=o=>Object.values(o).sort((a,b)=>a.lib.localeCompare(b.lib,"fr"));
+ const n=v=>t.ids.filter(i=>t.st[i]===v);
+ return{cats:tri(cats),autres:tri(autres),faits:n("ok"),pasFaits:n("ko"),sautes:n("saute"),restants:t.ids.filter(i=>!t.st[i])}}
+const valUnite=e=>`${String(Math.round(e.v*100)/100).replace(".",",")}${e.unite?" "+e.unite:""}`;
 const vide=v=>v==null||v===""||v===false||(Array.isArray(v)&&!v.length);
 function valeurLisible(c,v){if(vide(v))return"";
  if(c.type==="case")return"Oui";if(c.type==="date"){const d=new Date(v+"T12:00:00");return isNaN(d)?String(v):d.toLocaleDateString("fr-FR")}

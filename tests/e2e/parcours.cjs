@@ -187,7 +187,7 @@ const erreurs = [];
     if (extra) await page.fill(extra[0].replace("K", k), extra[1]); await page.selectOption(`#yc-qui-${k}`, qui); };
   await champ(0, "Volume estimé", "nombre", "voit", ["#yc-unite-K", "m³"]);
   await champ(1, "Logement", "choix", "voit", ["#yc-opt-K", "Maison, Immeuble, Garage"]);
-  await champ(2, "Enlevé", "nombre", "remplit", ["#yc-unite-K", "m³"]);
+  await champ(2, "Enlevé", "nombre", "remplit", ["#yc-unite-K", "m³"]); await page.fill("#yc-cat-2", "Incinérables");
   await champ(3, "Code interne", "texte", "bureau");
   await shot("07d-type-intervention"); await clic('[data-act="saveType"]');
   await page.waitForSelector(".panel", { state: "detached" });
@@ -313,7 +313,11 @@ const erreurs = [];
     return db.fiches.map((f) => f.donnees && f.donnees[c.id]).filter((v) => v != null); });
   if (sv.join() !== "2") erreurs.push("saisie du chauffeur non enregistrée : " + JSON.stringify(sv));
   // Départ : compteur du camion relevé avec « Je pars ».
-  await tel.fill("#cpt-depart", "120 000"); await tel.click('[data-act="pointer"][data-q="depart"]'); await tel.waitForSelector("text=Parti du dépôt à");
+  // Plus bas que le dernier relevé du camion (relevé précédent faux) : accepté après confirmation.
+  await tel.evaluate(() => { CT().compteur = 130000; render(); });
+  await tel.fill("#cpt-depart", "120 000"); await tel.click('[data-act="pointer"][data-q="depart"]'); await tel.waitForSelector("text=Touchez encore pour confirmer");
+  if (await tel.$("text=Parti du dépôt à")) erreurs.push("compteur plus bas accepté sans confirmation");
+  await tel.click('[data-act="pointer"][data-q="depart"]'); await tel.waitForSelector("text=Parti du dépôt à");
   await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
   // « Je n'y vais pas » : motif facultatif, passage direct à l'étape suivante, kilomètres retirés de l'estimation.
   const kmAvant = await tel.evaluate(() => km(seqFaite(CT())));
@@ -329,6 +333,13 @@ const erreurs = [];
   await tel.fill("#cpt-retour", "120065"); await tel.click('[data-act="pointer"][data-q="retour"]'); await tel.waitForSelector("text=Rentré au dépôt à");
   await tel.waitForFunction(() => (localStorage.getItem("ch-pointages") || "[]") === "[]", null, { timeout: 10000 }).catch(() => erreurs.push("pointage resté en attente"));
   await tel.screenshot({ path: `${SORTIE}/13b-chauffeur-retour.png`, fullPage: true });
+  // Fiche de synthèse du chauffeur : m³ par catégorie (arrêts faits), remarque de fin de tournée.
+  await tel.click('[data-act="synth"]'); await tel.waitForSelector("#remarque");
+  const sy = await tel.textContent("#main"); if (!/Incinérables/.test(sy) || !/2 m³/.test(sy)) erreurs.push("fiche de synthèse chauffeur : " + sy.replace(/\s+/g, " ").slice(0, 300));
+  await tel.fill("#remarque", "Benne pleine au retour"); await tel.click('[data-act="saveRemarque"]'); await tel.waitForSelector("text=Remarque enregistrée");
+  await tel.screenshot({ path: `${SORTIE}/13c-chauffeur-synthese.png`, fullPage: true });
+  if ((await tel.evaluate(() => JSON.parse(localStorage.getItem("fake-db")).tournees.find((x) => x.remarque)?.remarque)) !== "Benne pleine au retour") erreurs.push("remarque non enregistrée");
+  await tel.click('[data-act="synth"][data-v="0"]');
   const po = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), t = db.tournees.find((x) => x.parti_le);
     if (t) { t.parti_le = new Date(new Date(t.rentre_le) - 3 * 3600000 - 25 * 60000).toISOString(); localStorage.setItem("fake-db", JSON.stringify(db)); }  // tournée de 3 h 25
     return t ? { parti: !!t.parti_le, rentre: !!t.rentre_le, km: [t.km_depart, t.km_retour] } : null; });
@@ -341,6 +352,12 @@ const erreurs = [];
   await shot("08-tournees-en-cours");
   await page.click("tr[data-tour]:has-text('En cours')"); await clic('[data-act="voirPreuve"]'); await page.waitForSelector(".preuve-img");
   await page.waitForTimeout(300); await shot("08b-photo-preuve"); await clic('.panel [data-act="closePanel"]');
+  // Fiche de synthèse du bureau, imprimable.
+  await clic('[data-act="voirSynth"]'); await page.waitForSelector(".synthese");
+  const sa2 = await page.textContent(".synthese");
+  if (!/Incinérables/.test(sa2) || !/2 m³/.test(sa2) || !/Benne pleine au retour/.test(sa2) || !/Route barrée/.test(sa2) || !/120\s?065/.test(sa2)) erreurs.push("fiche de synthèse bureau : " + sa2.replace(/\s+/g, " ").slice(0, 500));
+  await shot("08c-synthese"); await page.emulateMedia({ media: "print" }); await shot("08d-synthese-impression"); await page.emulateMedia({ media: "screen" });
+  await clic('[data-act="synthRetour"]'); await page.waitForSelector('[data-act="voirSynth"]');
   // Bilan du mois : arrêts faits, photo, totaux des champs « nombre » du type.
   await clic('.side [data-nav="bilan"]'); await page.waitForSelector(".bstats"); await shot("09-bilan");
   const bt = await page.textContent("#main");

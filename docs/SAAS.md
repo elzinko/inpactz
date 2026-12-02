@@ -158,3 +158,8 @@ Le bilan se lit par mois ou par semaine, par chauffeur, par camion et par type :
 
 Le chauffeur relève le compteur au départ (le dernier compteur connu du camion est proposé) et au retour ; celui du retour ne peut pas être inférieur à celui du départ (vérifié sur le téléphone et dans `chauffeur_pointer`). Le bilan prend ces kilomètres quand ils existent.
 « Je n'y vais pas » marque l'étape `saute` (motif facultatif dans `motifs`, via `chauffeur_marquer(..., p_motif)`), passe à l'étape suivante non traitée et retire ses kilomètres et son temps de l'estimation (`seqFaite`). Toucher « Fait » ou « Pas fait » ensuite la reprend.
+
+### Fiche de synthèse (colonne `tournees.remarque`, migration 0012)
+
+Chaque champ « nombre » d'un type peut être rangé dans une catégorie (ex. Incinérables, Gravats et inertes, Végétaux, Métaux) : la fiche de synthèse additionne ces champs sur les arrêts faits, par catégorie, et les autres champs « nombre » remplis par le chauffeur (ex. montants encaissés). Le chauffeur la montre à la déchetterie et y écrit une remarque (`chauffeur_remarque`) ; le bureau en a une version imprimable (détail des interventions, horaires, km, équipe, étapes pas faites ou sautées avec motif).
+Le compteur proposé au départ est le dernier relevé du camion ; un relevé plus bas est accepté après confirmation, et le compteur de départ peut être corrigé tant que le retour n'est pas pointé.
