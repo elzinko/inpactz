@@ -90,7 +90,9 @@ const erreurs = [];
   // Tournée importée depuis des fiches photo : chaque fiche lue rejoint la nouvelle tournée.
   await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]'); await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo.png"));
   await page.waitForSelector(".charge .pbar", { timeout: 30000 }); await shot("09a-import-progression");
-  await page.waitForFunction(() => S.view === "tedit" && S.td && S.td.sel.size > 0 && !S.busy && !S.charge, null, { timeout: 120000 });
+  await page.waitForFunction(() => S.view === "tedit" && S.td && S.td.sel.size > 0 && !S.busy && !S.charge && !LECTURE, null, { timeout: 120000 });
+  const file = await page.evaluate(() => ({ envois: window.__envois || 0, lectures: window.__lectures || 0, reste: Object.keys(window.__stock || {}).length }));
+  if (file.envois !== 1 || file.lectures !== 1 || file.reste !== 0) erreurs.push("import en deux temps (envoi puis lecture) : " + JSON.stringify(file));
   const tImp = await page.evaluate(() => { const t = T(S.td.id); return t && { ids: t.ids.length, imp: t.imp }; });
   if (!tImp || tImp.ids !== 1 || tImp.imp !== null) erreurs.push("tournée créée pendant l'import : " + JSON.stringify(tImp));
   const nGarnier = await page.evaluate(() => F.filter((f) => /garnier/i.test(f.nom)).length);

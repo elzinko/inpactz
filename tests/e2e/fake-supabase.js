@@ -11,7 +11,7 @@
       abonnements: [{ entreprise_id: e, offre: "offert", statut: "actif" }],
       membres: [{ entreprise_id: e, user_id: "u-1" }],
       fiches: [], chauffeurs: [], equipiers: [], camions: ["C1", "C2", "C3", "C4"].map((n, i) => ({ id: "k" + i, entreprise_id: e, nom: n, descr: "", immat: "" })),
-      dechetteries: [], tournees: [], sessions: [],
+      dechetteries: [], tournees: [], sessions: [], import_fichiers: [],
     };
     ecrire(db);
     return db;
@@ -23,6 +23,7 @@
     eq(k, v) { this.f.push((r) => r[k] === v); return this; }
     in(k, vs) { this.f.push((r) => vs.includes(r[k])); return this; }
     order() { return this; }
+    limit() { return this; }
     upsert(rows) { this.op = "upsert"; this.rows = [].concat(rows); return this; }
     delete() { this.op = "delete"; return this; }
     update(ch) { this.op = "update"; this.ch = ch; return this; }
@@ -33,6 +34,7 @@
       // Comme en production : sur chauffeurs, la modification est limitée à nom, tel et code (pas d'upsert possible).
       if (this.op === "upsert" && this.t === "chauffeurs") return Promise.resolve({ data: null, error: { message: "permission denied for table chauffeurs" } }).then(res, rej);
       if (this.op === "update" && this.t === "chauffeurs" && Object.keys(this.ch).some((k) => !["nom", "tel", "code"].includes(k))) return Promise.resolve({ data: null, error: { message: "permission denied for table chauffeurs" } }).then(res, rej);
+      if (this.op === "insert" && this.t === "import_fichiers") this.rows = this.rows.map((r) => ({ id: "if-" + Math.random().toString(36).slice(2), etat: "attente", essais: 0, ...r }));
       if (this.op === "insert") this.rows.forEach((r) => { if (tab.some((x) => x.id === r.id)) throw new Error("doublon"); tab.push({ cree: new Date().toISOString(), ...r }); });
       if (this.op === "select") out = tab.filter((r) => this.f.every((f) => f(r)));
       if (this.op === "upsert") this.rows.forEach((r) => { const i = tab.findIndex((x) => x.id === r.id); if (i >= 0) tab[i] = { ...tab[i], ...r }; else tab.push({ cree: new Date().toISOString(), ...r }); });
@@ -67,6 +69,21 @@
         })),
       };
     },
+    // File d'import (comme les fonctions SQL prendre_fichier et fichier_lu).
+    prendre_fichier() {
+      const db = lire(), f = (db.import_fichiers || []).find((x) => x.etat === "attente"); if (!f) return null;
+      f.etat = "lecture"; f.essais = (f.essais || 0) + 1; const t = db.tournees.find((x) => x.id === f.tournee_id);
+      if (t) { const l = db.import_fichiers.filter((x) => x.tournee_id === t.id); t.import = { etat: "lecture", fait: l.filter((x) => /fait|erreur/.test(x.etat)).length, total: l.length, etape: "Lecture", maj: new Date().toISOString() }; }
+      ecrire(db); window.__lectures = (window.__lectures || 0) + 1; return f;
+    },
+    fichier_lu({ p_fichier, p_fiches, p_erreur }) {
+      const db = lire(), f = db.import_fichiers.find((x) => x.id === p_fichier); if (!f) return null;
+      f.etat = p_erreur ? "erreur" : "fait"; const t = db.tournees.find((x) => x.id === f.tournee_id), l = db.import_fichiers.filter((x) => x.tournee_id === f.tournee_id);
+      const n = l.filter((x) => /fait|erreur/.test(x.etat)).length;
+      if (t) { (p_fiches || []).forEach((id) => { if (!t.arrets.includes(id)) t.arrets.push(id); }); t.import = n >= l.length ? null : { etat: "attente", fait: n, total: l.length, maj: new Date().toISOString() }; }
+      if (n >= l.length) db.import_fichiers = db.import_fichiers.filter((x) => x.tournee_id !== f.tournee_id);
+      ecrire(db); return { fait: n, total: l.length };
+    },
     chauffeur_marquer({ p_jeton, p_tournee, p_arret, p_valeur, p_etape }) {
       const db = lire(), t = db.tournees.find((x) => x.id === p_tournee); t.statuts = t.statuts || {};
       if (p_arret) { if (p_valeur) t.statuts[p_arret] = p_valeur; else delete t.statuts[p_arret]; }
@@ -82,6 +99,11 @@
           signInWithPassword: () => ok({}), signUp: () => ok({ session: null }),
         },
         from: (t) => new Q(t),
+        storage: { from: () => ({
+          upload: async (chemin, blob) => { window.__stock = window.__stock || {}; window.__stock[chemin] = blob; window.__envois = (window.__envois || 0) + 1; return { data: { path: chemin }, error: null }; },
+          download: async (chemin) => { const b = (window.__stock || {})[chemin]; return b ? { data: b, error: null } : { data: null, error: { message: "introuvable" } }; },
+          remove: async (cs) => { cs.forEach((c) => delete (window.__stock || {})[c]); return { data: null, error: null }; },
+        }) },
         functions: { invoke: (n, { body }) => { window.__fonctions = (window.__fonctions || []).concat([{ n, ...body }]); return ok({ ok: true }); } },
         rpc: (n, a) => { try { return ok(rpc[n](a || {})); } catch (e) { return Promise.resolve({ data: null, error: { message: e.message } }); } },
       };

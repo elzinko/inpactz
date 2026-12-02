@@ -136,4 +136,32 @@ set role anon;
 select jsonb_array_length(chauffeur_noms(:'ce')) = 5 and essai(format('select chauffeur_connexion(%L, %L, ''9999'')', :'ce', :'c6')) <> 'ok' as ok_hors_limite \gset
 reset role;
 \if :ok_hors_limite \else \echo 'ÉCHEC chauffeur hors limite' \quit \endif
+-- Import en deux temps : file de fichiers lus par n'importe quel poste de l'entreprise.
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into tournees (entreprise_id, import) values (:'ea', '{"etat":"envoi"}') returning id as ti \gset
+insert into fiches (entreprise_id, nom) values (:'ea', 'Lu 1') returning id as fl1 \gset
+insert into fiches (entreprise_id, nom) values (:'ea', 'Lu 2') returning id as fl2 \gset
+insert into storage.objects (bucket_id, name) values ('imports', :'ea' || '/' || :'ti' || '/a.jpg');
+insert into import_fichiers (entreprise_id, tournee_id, chemin, nom) values (:'ea', :'ti', :'ea' || '/' || :'ti' || '/a.jpg', 'a.jpg'), (:'ea', :'ti', :'ea' || '/' || :'ti' || '/b.jpg', 'b.jpg');
+select (prendre_fichier(:'ea')).id as fi1 \gset
+select (prendre_fichier(:'ea')).id as fi2 \gset
+select (prendre_fichier(:'ea')).id is null as ok_file_vide \gset
+\if :ok_file_vide \else \echo 'ÉCHEC : un fichier pris deux fois' \quit \endif
+select (import->>'etat') = 'lecture' as ok_lecture from tournees where id = :'ti' \gset
+\if :ok_lecture \else \echo 'ÉCHEC état lecture' \quit \endif
+select fichier_lu(:'fi1', array[:'fl1', :'fl1']::uuid[]) is not null as x \gset
+select arrets = array[:'fl1']::uuid[] and (import->>'fait')::int = 1 as ok_lu1 from tournees where id = :'ti' \gset
+\if :ok_lu1 \else \echo 'ÉCHEC premier fichier lu' \quit \endif
+select fichier_lu(:'fi2', array[:'fl2', :'fl1']::uuid[]) is not null as x \gset
+select arrets = array[:'fl1', :'fl2']::uuid[] and import is null and (select count(*) from import_fichiers where tournee_id = :'ti') = 0 as ok_fini from tournees where id = :'ti' \gset
+\if :ok_fini \else \echo 'ÉCHEC import terminé' \quit \endif
+-- Une autre entreprise ne voit ni ne prend les fichiers, ni ne dépose dans le dossier d'une autre.
+insert into import_fichiers (entreprise_id, tournee_id, chemin, nom) values (:'ea', :'ti', 'x', 'c.jpg');
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
+select (prendre_fichier(:'ea')).id is null and (select count(*) from import_fichiers) = 0 as ok_isole \gset
+\if :ok_isole \else \echo 'ÉCHEC isolement des imports' \quit \endif
+select essai(format('insert into storage.objects (bucket_id, name) values (''imports'', %L)', :'ea' || '/z.jpg')) <> 'ok' as ok_stock_isole \gset
+\if :ok_stock_isole \else \echo 'ÉCHEC isolement du stockage' \quit \endif
+reset role;
 \echo 'TOUS LES TESTS SQL PASSENT'

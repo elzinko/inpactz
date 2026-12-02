@@ -110,3 +110,14 @@ Dans l'écran d'une tournée, « Photo ou PDF » accepte plusieurs fichiers. La 
 les autres ordinateurs la voient « Import en cours 3/8 » (rafraîchissement toutes les 5 s tant qu'un import tourne). Sans nouvelle
 depuis 5 min, elle apparaît « Import interrompu ». Chaque fiche lue est enregistrée directement (même incomplète, nommée « À compléter »),
 une fiche connue (même téléphone) est réutilisée. Sans la colonne, la tournée s'enregistre quand même, sans état d'import.
+
+### Import en deux temps (migration 0011)
+
+Le téléphone n'a plus besoin de rester ouvert pendant la lecture. Il envoie les photos (redimensionnées à 2 600 px, JPEG)
+dans le stockage privé `imports/<entreprise>/<tournée>/…` et ajoute une ligne par fichier dans `import_fichiers`.
+Tout Itinerez ouvert de l'entreprise (toutes les 30 s, et au retour sur la page) réserve un fichier avec `prendre_fichier`
+(un seul lecteur à la fois, repris après 3 min si le lecteur s'arrête, 3 essais au plus), le lit dans le navigateur,
+enregistre les fiches et appelle `fichier_lu`, qui ajoute les fiches à la tournée et met à jour `tournees.import`.
+Le fichier est supprimé du stockage une fois lu. La lecture ne se fait pas côté serveur : les fonctions Supabase
+sont limitées à 2 s de calcul, trop peu pour l'OCR d'une photo. Pendant l'envoi et la lecture, l'écran reste allumé (Wake Lock).
+Sans la migration 0011, l'import se fait entièrement sur l'appareil, comme avant.

@@ -123,15 +123,18 @@ function planning(){
   <div class="row"><button class="btn pri" data-act="launchDay">${S.pmode==="now"?`Envoyer ${rdy} tournée${rdy>1?"s":""}`:`Programmer ${rdy} tournée${rdy>1?"s":""}`}</button>${prog.length?`<button class="btn ghost" data-act="unprog">Annuler la programmation</button>`:""}</div>`
   :`<p class="small muted">Toutes les tournées du jour sont envoyées.</p>`}</div>`}`
  :`<p class="small muted">Aucune tournée ce jour.</p><div class="pgrid"><button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button></div>${unp.length&&!past?`<div class="card"><div class="between"><h3>À planifier</h3><span class="chip">${unp.length}</span></div><ul class="unp">${unp.map(t=>`<li><button class="go" data-tour="${t.id}"><b>${esc(tName(t))}</b><span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km</span></button><button class="btn sm" data-act="planOn" data-id="${t.id}">${I.plus}${fdate(d)}</button></li>`).join("")}</ul></div>`:""}`}`}
-/** Import en cours depuis un autre appareil (ou celui-ci). Sans nouvelle depuis 5 min : import interrompu. */
-const importEnCours=t=>t&&t.imp&&t.imp.etat==="en_cours"&&Date.now()-Date.parse(t.imp.maj||0)<5*60000;
-function importChip(t){if(!t.imp||t.imp.etat!=="en_cours")return"";
- return importEnCours(t)?`<span class="chip info" title="${esc(t.imp.etape||"")}">Import en cours ${t.imp.fait||0}/${t.imp.total||"?"}</span>`:`<span class="chip warn">Import interrompu</span>`}
+/** État d'import d'une tournée : envoi des photos, lecture en attente (aucun Itinerez ouvert), lecture en cours. */
+const importEnCours=t=>!!(t&&t.imp);
+function importChip(t){const m=t.imp;if(!m)return"";const n=`${m.fait||0}/${m.total||"?"}`,frais=Date.now()-Date.parse(m.maj||0)<3*60000;
+ if(m.etat==="envoi")return frais?`<span class="chip info">Envoi des photos…</span>`:`<span class="chip warn" title="L'envoi depuis le téléphone s'est arrêté">Envoi interrompu</span>`;
+ if(m.etat==="lecture"&&frais)return`<span class="chip info" title="${esc(m.etape||"")}">Lecture ${n}</span>`;
+ return`<span class="chip warn" title="Les photos sont reçues : elles seront lues dès qu'Itinerez est ouvert sur un appareil">Lecture en attente ${n}</span>`}
 function tournees(){
  const q=S.tq.toLowerCase();
  const rows=TOURS.filter(t=>(!q||(tName(t)+" "+CAMn(t.cam)+" "+equipe(t).join(" ")+" "+t.ids.map(i=>G(i)?fullName(G(i)):"").join(" ")).toLowerCase().includes(q))&&(!S.tch||t.ch===S.tch)&&(!S.tcam||t.cam===S.tcam)&&(!S.tst||statut(t)[0]===S.tst)).sort((a,b)=>(!a.date?-1:!b.date?1:b.date.localeCompare(a.date)));
  const nf=[S.tch,S.tcam,S.tst].filter(Boolean).length;
  return `<div class="head"><div><h2>Tournées</h2><p class="lead small">${TOURS.length} tournées, dont ${TOURS.filter(t=>!t.date).length} pas encore planifiées. Une tournée se crée sans date et se pose sur un jour dans le Planning.</p></div><button class="btn pri" data-act="newTour">${I.plus}Nouvelle tournée</button></div>
+ ${chargeCarte()}
  <div class="tool"><div class="search">${I.search}<input type="search" id="tq" placeholder="Commune, chauffeur, camion, client…" value="${esc(S.tq)}" autocomplete="off"></div>
  <div class="fwrap"><button class="btn ${nf?"on":""}" data-act="tfilt" aria-expanded="${!!S.tfo}">${I.sort}Filtres${nf?`<span class="badge">${nf}</span>`:""}</button>
  ${S.tfo?`<div class="fpop"><label class="f">Chauffeur<select id="tch"><option value="">Tous</option>${CH.map(c=>`<option value="${c.id}" ${S.tch===c.id?"selected":""}>${esc(c.nom)}</option>`).join("")}</select></label>
@@ -291,57 +294,63 @@ async function placerEnFond(ids){const fs=ids.map(G).filter(f=>f&&!aPos(f));let 
  S.lecture="";if(!S.panel)render();const ko=fs.filter(f=>!aPos(f)).length;if(fs.length)toast(ko?`${fs.length-ko} adresse${fs.length-ko>1?"s":""} placée${fs.length-ko>1?"s":""}, ${ko} introuvable${ko>1?"s":""}`:"Adresses placées sur la carte")}
 
 /* ---------- lecture des photos et PDF ---------- */
-/** Lit des photos et PDF et enregistre directement les fiches lues (plusieurs à la fois, sans validation une par une).
- * pourTour : la tournée ouverte est créée en base dès le début, avec un état d'import visible depuis les autres ordinateurs,
- * et chaque fiche lue la rejoint au fur et à mesure. */
+/** Lit un fichier (photo ou PDF) et renvoie les fiches trouvées. maj(etape, avancement 0..1) suit la progression. */
+async function lireDocument(f,nom,maj){let pages=[];
+ if(/pdf$/i.test(f.type)||/\.pdf$/i.test(nom)){maj("Lecture du PDF",.1);pages=(await textePdf(await f.arrayBuffer(),m=>{const x=/page (\d+)\/(\d+)/.exec(m);maj("Lecture du PDF, "+m,x?.1+.6*(+x[1]-1)/+x[2]:null)})).pages}
+ else if(/heic|heif/i.test(f.type)||/\.hei[cf]$/i.test(nom))throw new Error("format HEIC : réglez l'appareil photo en « Le plus compatible » (JPEG)");
+ else{let best=null;const rot=[0,90,270,180];
+  for(const [j,r] of rot.entries()){const base=j/rot.length*.7;maj(r?"Lecture de la photo (tournée de "+r+"°)":"Lecture de la photo",base);
+   const {texte,conf}=await ocrDetail(await imagePourOcr(f,r),m=>maj(/pr[ée]paration/i.test(m)?"Préparation de la lecture (première fois)":null),x=>maj(null,base+x*.7/rot.length));
+   const fi=ficheDepuisTexte(texte),note=conf+15*[fi.tel,fi.adr,fi.cp,fi.nom].filter(Boolean).length;if(!best||note>best.note)best={texte,note};if(fi.adr&&fi.tel&&conf>=65)break}
+  pages=[best.texte]}
+ return pages.filter(t=>t&&t.trim().length>10).map(t=>({...blank(),...ficheDepuisTexte(t)}))}
+/** Enregistre les fiches lues : réutilise une fiche connue (même téléphone), sinon l'enregistre même incomplète
+ * (« À compléter », à corriger ensuite dans la liste). Renvoie les fiches à mettre dans la tournée. */
+async function enregistrerLus(lus,idx,bilan,maj){const prises=[],neuves=[];
+ if(!lus.length)bilan.vides++;
+ for(const l of lus){const cle=cleTel(l.tel),ex=cle.length>=9&&idx.get(cle);
+  if(ex){if(!prises.includes(ex)){prises.push(ex);bilan.connues++}continue}
+  if(!l.nom)l.nom=l.ville?"À compléter ("+l.ville+")":"À compléter";
+  neuves.push(l);prises.push(l);if(cle.length>=9)idx.set(cle,l)}
+ for(const [j,o] of neuves.entries()){maj(`Placement sur la carte${neuves.length>1?` (${j+1}/${neuves.length})`:""}`,.75+.2*j/neuves.length);
+  if(o.adr||o.ville)await placerFiche(o,true);if(aPos(o))o.dech=nearestDech(o);else bilan.ko++}
+ if(neuves.length){maj("Enregistrement",.97);await sauverPlusieurs("fiches",neuves);F.unshift(...neuves);bilan.neuves+=neuves.length}
+ return prises}
+function bilanTexte(b){const parts=[];
+ if(b.neuves)parts.push(`${b.neuves} fiche${b.neuves>1?"s":""} enregistrée${b.neuves>1?"s":""}`);
+ if(b.connues)parts.push(`${b.connues} déjà connue${b.connues>1?"s":""}`);
+ if(b.ko)parts.push(`${b.ko} adresse${b.ko>1?"s":""} à vérifier`);
+ if(b.vides)parts.push(`${b.vides} fichier${b.vides>1?"s":""} sans texte lisible`);
+ return parts.join(", ")}
+/** Lecture sur cet appareil (onglet Fiches, ou tournée quand la base n'a pas encore la file d'import). */
 async function lireFichiers(files,pourTour){files=[...files];const N=files.length;
  Suivi.evenement("import_documents",{fichiers:N,pdf:files.filter(f=>/pdf/i.test(f.type)).length,tournee:!!pourTour});
  S.imp=null;const d=pourTour&&S.td?S.td:null;S.view=d?"tedit":"fiches";
- const ch=S.charge={total:N,k:0,nom:"",etape:"Préparation",sous:0};const maj=(etape,sous)=>{if(etape)ch.etape=etape;if(sous!=null)ch.sous=Math.max(0,Math.min(1,sous));render()};
- // Tournée créée tout de suite, marquée « import en cours ».
+ const ch=S.charge={total:N,k:0,nom:"",etape:"Préparation",sous:0};const maj=(etape,sous)=>{if(etape)ch.etape=etape;if(sous!=null)ch.sous=Math.max(0,Math.min(1,sous));if(!S.panel)render()};
+ const veille=await garderEveille();
  let tour=null;
- const etatImport=fini=>fini?null:{etat:"en_cours",fait:ch.k,total:N,etape:ch.etape,maj:new Date().toISOString()};
- const poserTour=async fini=>{if(!tour)return;tour.ids=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);tour.dech=d.dech;tour.imp=etatImport(fini);
-  try{await sauver("tournees",tour)}catch(e){console.error(e)}};
- if(d){try{readTd()}catch(e){}
-  let t=d.id&&T(d.id);if(!t){t={id:uid(),nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids:[],st:{},i:0,trace:[],envoyee:false,prog:""};d.id=t.id;TOURS.push(t)}
-  tour=t;await poserTour(false)}
- const idx=parTel(),bilan={neuves:0,connues:0,ko:0,incompletes:0,vides:0};
+ const poserTour=async fini=>{if(!tour)return;tour.ids=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);tour.dech=d.dech;
+  tour.imp=fini?null:{etat:"lecture",fait:ch.k,total:N,etape:ch.etape,maj:new Date().toISOString()};try{await sauver("tournees",tour)}catch(e){console.error(e)}};
+ if(d){tour=tourPourImport(d);await poserTour(false)}
+ const idx=parTel(),bilan={neuves:0,connues:0,ko:0,vides:0};
  for(const [k,f] of files.entries()){const nom=f.name||"photo";ch.k=k;ch.nom=nom;maj("Lecture",0);
-  let pages=[];
-  try{
-   if(/pdf$/i.test(f.type)||/\.pdf$/i.test(nom)){maj("Lecture du PDF",.1);pages=(await textePdf(await f.arrayBuffer(),m=>{const x=/page (\d+)\/(\d+)/.exec(m);maj("Lecture du PDF, "+m,x?.1+.6*(+x[1]-1)/+x[2]:null)})).pages}
-   else if(/heic|heif/i.test(f.type)||/\.hei[cf]$/i.test(nom))throw new Error("format HEIC : réglez l'appareil photo en « Le plus compatible » (JPEG)");
-   else{let best=null;const rot=[0,90,270,180];
-    for(const [j,r] of rot.entries()){const base=j/rot.length*.7;maj(r?"Lecture de la photo (tournée de "+r+"°)":"Lecture de la photo",base);
-     const {texte,conf}=await ocrDetail(await imagePourOcr(f,r),m=>maj(/pr[ée]paration/i.test(m)?"Préparation de la lecture (première fois)":null),x=>maj(null,base+x*.7/rot.length));
-     const fi=ficheDepuisTexte(texte),note=conf+15*[fi.tel,fi.adr,fi.cp,fi.nom].filter(Boolean).length;if(!best||note>best.note)best={texte,note};if(fi.adr&&fi.tel&&conf>=65)break}
-    pages=[best.texte]}}
-  catch(e){toast(`« ${nom} » : ${e.message}`,4500)}
-  const lus=pages.filter(t=>t&&t.trim().length>10).map(t=>({...blank(),...ficheDepuisTexte(t)}));
-  if(!lus.length)bilan.vides++;
-  // Fiches : réutilise une fiche connue (même téléphone), sinon l'enregistre, même incomplète (à corriger ensuite dans la liste).
-  const prises=[],neuves=[];
-  for(const l of lus){const cle=cleTel(l.tel),ex=cle.length>=9&&idx.get(cle);
-   if(ex){if(!prises.includes(ex)){prises.push(ex);bilan.connues++}continue}
-   if(!l.nom)l.nom=l.ville?"À compléter ("+l.ville+")":"À compléter";
-   neuves.push(l);prises.push(l);if(cle.length>=9)idx.set(cle,l)}
-  for(const [j,o] of neuves.entries()){maj(`Placement sur la carte${neuves.length>1?` (${j+1}/${neuves.length})`:""}`,.75+.2*j/neuves.length);
-   if(o.adr||o.ville)await placerFiche(o,true);if(aPos(o))o.dech=nearestDech(o);else bilan.ko++;if(!o.adr)bilan.incompletes++}
-  if(neuves.length){maj("Enregistrement",.97);try{await sauverPlusieurs("fiches",neuves);F.unshift(...neuves);bilan.neuves+=neuves.length}catch(e){toast(messageErreur(e),4500)}}
-  if(d&&prises.length){prises.forEach(x=>d.sel.add(x.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date)}
+  let lus=[];try{lus=await lireDocument(f,nom,maj)}catch(e){toast(`« ${nom} » : ${e.message}`,4500)}
+  try{const prises=await enregistrerLus(lus,idx,bilan,maj);if(d&&prises.length){prises.forEach(x=>d.sel.add(x.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date)}}catch(e){toast(messageErreur(e),4500)}
   ch.k=k+1;maj("Fichier lu",0);if(tour)await poserTour(false)}
- S.charge=null;
+ S.charge=null;veille();
  if(d){recalculer();await poserTour(true)}
- const parts=[];
- if(bilan.neuves)parts.push(`${bilan.neuves} fiche${bilan.neuves>1?"s":""} enregistrée${bilan.neuves>1?"s":""}`);
- if(bilan.connues)parts.push(`${bilan.connues} déjà connue${bilan.connues>1?"s":""}`);
- if(bilan.ko)parts.push(`${bilan.ko} adresse${bilan.ko>1?"s":""} à vérifier`);
- if(bilan.vides)parts.push(`${bilan.vides} fichier${bilan.vides>1?"s":""} sans texte lisible`);
- toast(parts.length?parts.join(", ")+".":"Aucune fiche lue dans ces fichiers.",5000);render()}
+ toast((bilanTexte(bilan)||"Aucune fiche lue dans ces fichiers")+".",5000);render()}
+/** Tournée de l'éditeur, créée en base si elle n'existe pas encore. */
+function tourPourImport(d){try{readTd()}catch(e){}
+ let t=d.id&&T(d.id);if(!t){t={id:uid(),nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids:[],st:{},i:0,trace:[],envoyee:false,prog:""};d.id=t.id;TOURS.push(t)}
+ return t}
+/** Empêche l'écran de se mettre en veille pendant un import (iOS 16.4+, Android). Renvoie la fonction qui libère. */
+async function garderEveille(){try{if(navigator.wakeLock){let v=await navigator.wakeLock.request("screen");
+  const reprise=async()=>{if(document.visibilityState==="visible"&&v&&v.released)try{v=await navigator.wakeLock.request("screen")}catch(e){}};
+  document.addEventListener("visibilitychange",reprise);return()=>{document.removeEventListener("visibilitychange",reprise);try{v.release()}catch(e){}}}}catch(e){}return()=>{}}
 /** Carte de progression de l'import : fichier en cours, étape, barre globale. */
 function chargeCarte(){const c=S.charge;if(!c)return"";const pc=Math.round(100*Math.min(1,(c.k+c.sous)/c.total));
- return `<div class="card charge" role="status" aria-live="polite"><div class="between"><b>Import ${Math.min(c.k+1,c.total)}/${c.total}${c.nom?` · ${esc(c.nom)}`:""}</b><span class="mono small">${pc} %</span></div>
+ return `<div class="card charge" role="status" aria-live="polite"><div class="between"><b>${c.titre?esc(c.titre):`Import ${Math.min(c.k+1,c.total)}/${c.total}${c.nom?` · ${esc(c.nom)}`:""}`}</b><span class="mono small" style="white-space:nowrap">${pc} %</span></div>
  <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}"><i style="width:${pc}%"></i></div>
  <span class="vis small">${I.clock}${esc(c.etape)}…</span></div>`}
 function suivanteLue(){if(S.file.length){S.form=S.file.shift();S.panel="fiche";S.confirm=false}else S.panel=null}
@@ -490,14 +499,14 @@ document.addEventListener("change",async e=>{
    await enr(async()=>{const r=await calculerTournee(ids,t.dech,t.cam);const nt={...t,ids:r.ordre,trace:r.trace};await sauver("tournees",nt);Object.assign(t,nt)},`${n} fiche${n>1?"s":""} ajoutée${n>1?"s":""} à « ${tName(t)} »`)}}
  const p=e.target.closest("[data-pick]");if(p){readTd();p.checked?S.td.sel.add(p.dataset.pick):S.td.sel.delete(p.dataset.pick);if(S.td.dechAuto)S.td.dech=proposeDech([...S.td.sel],S.td.date);recalculer();const y=scrollY;render();scrollTo({top:y})}
  if(id==="phIn"&&e.target.files.length){if(lectureSeule())return;const fs=[...e.target.files];e.target.value="";lireFichiers(fs)}
- if(id==="phTour"&&e.target.files.length){if(lectureSeule())return;const fs=[...e.target.files];e.target.value="";if(S.view!=="tedit")openTourEditor(null);lireFichiers(fs,true)}
+ if(id==="phTour"&&e.target.files.length){if(lectureSeule())return;const fs=[...e.target.files];e.target.value="";if(S.view!=="tedit")openTourEditor(null);envoyerPourTour(fs)}
  if(id==="xlIn"&&e.target.files.length){if(lectureSeule())return;const f=e.target.files[0];e.target.value="";
   try{const tab=await lireTableau(f);if(!tab.corps.length){toast("Ce fichier ne contient aucune ligne.");return}go(()=>{S.view="import";S.imp={tab,corresp:tab.tete.map(colonneDevinee)}})}catch(err){toast("Fichier illisible : "+err.message,4500)}}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.panel){S.panel=null;render()}});
 document.addEventListener("visibilitychange",async()=>{if(document.visibilityState!=="visible"||!COMPTE||S.panel||S.view==="tedit"||S.busy)return;TODAY=dateLocale();await recharger();render()});
 // Rafraîchit le planning et la liste des tournées ; toutes les 5 s quand une tournée est en cours d'import sur un autre appareil.
-let tic=0;setInterval(async()=>{tic++;if(document.visibilityState!=="visible"||!COMPTE||S.panel||S.busy||S.charge)return;
+let tic=0;setInterval(async()=>{tic++;if(document.visibilityState!=="visible"||!COMPTE||S.panel||S.busy||S.charge||(typeof LECTURE!=="undefined"&&LECTURE))return;
  const vue=S.view==="planning"||S.view==="tournees",suivi=TOURS.some(importEnCours)&&(vue||(S.view==="tedit"&&S.td&&importEnCours(T(S.td.id))));
- if(!(suivi||(vue&&tic%12===0)))return;
+ if(!(suivi||(vue&&tic%6===0)))return;
  if(S.view==="tedit"){const t=T(S.td.id);await recharger();const n=T(S.td.id);if(n&&t&&n.ids.join()!==t.ids.join()){n.ids.forEach(i=>S.td.sel.add(i));recalculer()}}else await recharger();render()},5000);
