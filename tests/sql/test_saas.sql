@@ -179,8 +179,19 @@ select essai(format('insert into storage.objects (bucket_id, name) values (''imp
 -- Types d'intervention : propres à l'entreprise.
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
 insert into types_intervention (entreprise_id, nom, duree) values (:'ea', 'Collecte', 12) returning id as ty \gset
-update fiches set type_id = :'ty' where id = :'f1';
+reset role;
+select arrets[1] as fa from tournees where id = :'t1' \gset
+update types_intervention set champs = '[{"id":"vol","libelle":"Volume","type":"nombre","qui":"voit"},{"id":"interne","libelle":"Interne","type":"texte","qui":"bureau"},{"id":"fait","libelle":"Enlevé","type":"nombre","qui":"remplit"}]' where id = :'ty';
+update fiches set type_id = :'ty', donnees = '{"vol":3,"interne":"SECRET2"}' where id = :'fa';
 update tournees set type_id = :'ty', depart = '07:30' where id = :'t1';
+set role anon;
+select position('SECRET2' in chauffeur_tournees(:'jeton')::text) = 0 and chauffeur_tournees(:'jeton')->'tournees'->0->'arrets'->0->'donnees'->>'vol' = '3' as ok_champs_vus \gset
+\if :ok_champs_vus \else \echo 'ÉCHEC champs montrés au chauffeur' \quit \endif
+select chauffeur_donnees(:'jeton', :'t1', :'fa', '{"fait":2,"interne":"pirate","vol":9}') ? 'fait' as x \gset
+reset role;
+select donnees->>'fait' = '2' and donnees->>'interne' = 'SECRET2' and donnees->>'vol' = '3' as ok_saisie from fiches where id = :'fa' \gset
+\if :ok_saisie \else \echo 'ÉCHEC saisie du chauffeur limitée aux champs à remplir' \quit \endif
+set role authenticated;
 select (select count(*) from preuves) = 1 as ok_preuve_admin \gset
 \if :ok_preuve_admin \else \echo 'ÉCHEC photo invisible au bureau' \quit \endif
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);

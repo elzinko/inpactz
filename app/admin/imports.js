@@ -58,7 +58,7 @@ async function lireFile(){if(LECTURE||!COMPTE||!COMPTE.acces||S.charge||horsLign
    const maj=(etape,sous)=>{if(etape)ch.etape=etape;if(sous!=null)ch.sous=Math.max(0,Math.min(1,sous));rafraichir()};rafraichir();
    let ids=[],err="";
    try{const {data:blob,error:e1}=await sb.storage.from("imports").download(f.chemin);if(e1)throw e1;
-    const lus=await lireDocument(blob,f.nom,maj);ids=(await enregistrerLus(lus,idx,bilan,maj)).map(x=>x.id)}
+    const lus=await lireDocument(blob,f.nom,maj);ids=(await enregistrerLus(lus,idx,bilan,maj,t&&t.type)).map(x=>x.id)}
    catch(e){err=messageErreur(e)||"lecture impossible";toast(`« ${f.nom} » : ${err}`,4500)}
    await sb.rpc("fichier_lu",{p_fichier:f.id,p_fiches:ids,p_erreur:err});
    sb.storage.from("imports").remove([f.chemin]).catch(()=>{});

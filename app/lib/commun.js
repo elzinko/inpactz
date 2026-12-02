@@ -91,7 +91,55 @@ const dist=(a,b)=>{const l=leg(a,b);return l?l.km:(aPos(a)&&aPos(b)?hav(a,b):0)}
 function chemin(ids){return [DEPOT,...ids.map(G).filter(Boolean),DEPOT].filter(aPos)}
 function km(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++)s+=dist(f[i],f[i+1]);return s}
 function minutes(ids){const f=chemin(ids);let s=0;for(let i=0;i<f.length-1;i++){const l=leg(f[i],f[i+1]);s+=l?l.min:hav(f[i],f[i+1])/38*60}return s}
-const duree=ids=>minutes(ids)+ids.length*8;
+/* ---------- types d'intervention ----------
+   Propres à chaque entreprise : nom, couleur, durée sur place. Un arrêt prend la durée du type de sa fiche,
+   sinon celle du type de la tournée, sinon 8 minutes. */
+let TYPES=[];
+const TY=id=>id&&TYPES.find(y=>y.id===id);
+const ARRET_MIN=8,DECH_MIN=15;
+function arretMin(id,t){const g=G(id);if(!g)return 0;if(g.isDech)return DECH_MIN;const y=TY(g.type_id)||TY(t&&t.type);return y?+y.duree||0:ARRET_MIN}
+const typeChip=(id,court)=>{const y=TY(id);return y?`<span class="chip ty" style="--ty:${esc(y.couleur)}" title="${esc(y.nom)}"><i></i>${court?"":esc(y.nom)}</span>`:""};
+/* Champs propres à un type : { id, libelle, type, options[], unite, qui, alias }.
+   qui : « bureau » (jamais montré au chauffeur), « voit » (montré), « remplit » (saisi par le chauffeur sur place). */
+const TYPES_CHAMP=[["texte","Texte"],["long","Texte long"],["nombre","Nombre"],["date","Date"],["heure","Heure"],["case","Case à cocher"],["choix","Choix dans une liste"],["multiple","Plusieurs choix"],["telephone","Téléphone"],["email","E-mail"]];
+const QUI_CHAMP=[["bureau","Bureau seulement"],["voit","Montré au chauffeur"],["remplit","Rempli par le chauffeur"]];
+const champsDe=typeId=>{const y=TY(typeId);return y&&Array.isArray(y.champs)?y.champs:[]};
+const vide=v=>v==null||v===""||v===false||(Array.isArray(v)&&!v.length);
+function valeurLisible(c,v){if(vide(v))return"";
+ if(c.type==="case")return"Oui";if(c.type==="date"){const d=new Date(v+"T12:00:00");return isNaN(d)?String(v):d.toLocaleDateString("fr-FR")}
+ if(c.type==="multiple")return[].concat(v).join(", ");if(c.type==="nombre")return nb(v)+(c.unite?" "+c.unite:"");return String(v)}
+/** Champ de saisie d'un champ de type (id du DOM : préfixe + id du champ). */
+function saisieChamp(c,v,pre){const id=pre+c.id,lab=esc(c.libelle)+(c.unite&&c.type==="nombre"?` (${esc(c.unite)})`:"");
+ if(c.type==="case")return`<label class="f ck"><input type="checkbox" id="${id}" ${v?"checked":""}> ${esc(c.libelle)}</label>`;
+ if(c.type==="choix")return`<label class="f">${lab}<select id="${id}"><option value=""></option>${(c.options||[]).map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("")}</select></label>`;
+ if(c.type==="multiple")return`<div class="f"><span>${lab}</span><div class="chips">${(c.options||[]).map((o,k)=>`<label class="chip ck"><input type="checkbox" id="${id}-${k}" ${[].concat(v||[]).includes(o)?"checked":""}> ${esc(o)}</label>`).join("")}</div></div>`;
+ if(c.type==="long")return`<label class="f">${lab}<textarea id="${id}">${esc(v||"")}</textarea></label>`;
+ const t={nombre:"text",date:"date",heure:"time",telephone:"tel",email:"email"}[c.type]||"text";
+ return`<label class="f">${lab}<input type="${t}" id="${id}" value="${esc(v??"")}" ${c.type==="nombre"?'inputmode="decimal"':""} autocomplete="off"></label>`}
+function lireChamp(c,pre){const id=pre+c.id,e=document.getElementById(id);
+ if(c.type==="multiple")return(c.options||[]).filter((o,k)=>document.getElementById(`${id}-${k}`)?.checked);
+ if(!e)return undefined;if(c.type==="case")return e.checked;
+ if(c.type==="nombre"){const x=parseFloat(String(e.value).replace(/\s/g,"").replace(",","."));return Number.isFinite(x)?x:""}
+ return e.value.trim()}
+const duree=(ids,t)=>minutes(ids)+ids.reduce((s,id)=>s+arretMin(id,t),0);
+
+/* ---------- heures de passage ----------
+   À partir de l'heure de départ du dépôt (« 07:30 », 8 h si vide), heure d'arrivée prévue à chaque arrêt. */
+const DEPART_DEFAUT="08:00";
+function passages(ids,t){const dep=hm((t&&t.depart)||DEPART_DEFAUT);let h=isNaN(dep)?480:dep,prev=aPos(DEPOT)?DEPOT:null;const out={};
+ ids.forEach(id=>{const g=G(id);if(!g)return;if(prev&&aPos(g)){const l=leg(prev,g);h+=l?l.min:hav(prev,g)/38*60}if(aPos(g))prev=g;
+  out[id]={arrivee:Math.round(h)};h+=arretMin(id,t);out[id].fin=Math.round(h)});
+ out.retour=Math.round(h+(prev&&aPos(DEPOT)&&prev!==DEPOT?(leg(prev,DEPOT)?.min??hav(prev,DEPOT)/38*60):0));return out}
+/** Ouverture d'un lieu à l'heure d'arrivée prévue : "" si ouvert ou horaires inconnus, sinon un message. */
+function horaireArrivee(lieu,date,arrivee,fin){const c=creneauxJour(lieu&&lieu.horaires,date);if(c==null||arrivee==null)return"";
+ if(!c.length)return`${lieu.nom} est fermée ce jour-là.`;
+ if(c.some(x=>arrivee>=x[0]&&fin<=x[1]))return"";
+ const plages=c.map(x=>hfr(x[0])+"–"+hfr(x[1])).join(", "),suiv=c.find(x=>x[0]>arrivee);
+ if(suiv&&suiv[0]-arrivee<=90)return`Arrivée prévue à ${hfr(arrivee)} à ${lieu.nom}, qui ${c[0][0]<arrivee?"rouvre":"ouvre"} à ${hfr(suiv[0])} : ${fdur(suiv[0]-arrivee)} d'attente (ouverte ${plages}).`;
+ return`Arrivée prévue à ${hfr(arrivee)} à ${lieu.nom}, fermée à cette heure (ouverte ${plages}).`}
+/** Alertes d'horaires d'une tournée datée (déchetterie de fin). */
+function alertesHoraires(t){if(!t||!t.date||!t.dech||!D(t.dech))return[];const ids=seq(t),p=passages(ids,t),k="D:"+t.dech;
+ const m=horaireArrivee(D(t.dech),t.date,p[k]&&p[k].arrivee,p[k]&&p[k].fin);return m?[m]:[]}
 const nearestDech=p=>aPos(p)?(DECH.filter(aPos).reduce((b,d)=>!b||hav(p,d)<hav(p,b)?d:b,null)?.id||""):"";
 /** Déchetterie la plus demandée par ces fiches ; un jour donné, celles fermées ce jour passent après (la plus proche ouverte sinon). */
 function proposeDech(ids,date){const n={};ids.forEach(id=>{const f=G(id);if(f&&f.dech&&D(f.dech))n[f.dech]=(n[f.dech]||0)+1});

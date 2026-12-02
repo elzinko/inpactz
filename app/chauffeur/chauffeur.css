@@ -41,3 +41,10 @@ main .map.stick{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-
 .tl{display:flex;align-items:center;gap:8px;font-size:.95rem}.tl svg{width:18px;height:18px;color:var(--sp);flex:none}.tl b{font-weight:700}
 .crew>svg:not(:first-child){margin-left:8px}
 .btn.call span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}.btn.call small{font:500 .74rem var(--f-mono);color:var(--muted);white-space:nowrap}
+.photo-preuve{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.champs-ch{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
+.champs-ch dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.champs-ch dd{margin:0;font-weight:600}
+.a-remplir{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.a-remplir summary{font-weight:700;cursor:pointer;padding:4px 0}
+.champs-saisie{display:flex;flex-direction:column;gap:10px;margin:8px 0}

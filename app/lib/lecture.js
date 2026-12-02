@@ -156,8 +156,45 @@ function ficheDepuisTexte(texte){
  if(!nom){const l=lignes.find(x=>/^[A-ZÀ-Ý'’\-]{2,}(?:\s+[A-Za-zÀ-ÿ'’\-]+){0,2}$/.test(x)&&!RE_VOIE.test(x)&&!/\b(FICHE|CLIENT|ROTATION|BAC|PAV|COLLECTE|TOURN[ÉE]E)\b/.test(x));
   if(l){const p=l.split(/\s+/);nom=p[0];prenom=prenom||p.slice(1).join(" ")}}
  f.nom=propre(nom).toUpperCase()===propre(nom)?titre(nom):propre(nom);f.prenom=titre(prenom);
+ // Fiches à étiquettes (« Adresse : », « Code postal : », « Ville : ») : elles priment sur la détection libre.
+ const eAdr=apresEtiquette(lignes,/\badresse\s*[:\-]\s*/i),eCp=apresEtiquette(lignes,/\bcode\s+postal\s*[:\-]\s*/i),eVille=apresEtiquette(lignes,/^(?:ville|commune)\s*[:\-]\s*/i);
+ if(eAdr&&/\d|rue|chemin|route|avenue|place|all[ée]e|impasse/i.test(eAdr))f.adr=propre(eAdr.replace(RE_CPVILLE,""));
+ const cp5=/\b\d{5}\b/.exec(eCp);if(cp5)f.cp=cp5[0];if(eVille&&/[a-z]/i.test(eVille))f.ville=titre(eVille);
  const inf=apresEtiquette(lignes,/\b(?:infos?|informations?|commentaires?|remarques?|observations?|acc[èe]s|digicode)\s*[:\-]\s*/i);if(inf)f.infos=inf;
  return f}
+
+/* ---------- champs propres au type, lus sur le document ----------
+   Pour chaque champ, cherche son intitulé (ou un autre intitulé donné dans l'éditeur) sur une ligne et lit ce qui suit.
+   Les cases cochées ne sont pas lues (la coche manuscrite n'est pas reconnue de façon fiable). */
+const minAccent=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+function valeurChamp(c,v,ligne){v=propre(v);const n=minAccent(v+" "+ligne);
+ switch(c.type){
+  case "date":{const m=/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/.exec(v.replace(/(\d)\s+(?=\d)/g,"$1").replace(/\s*([\/.\-])\s*/g,"$1"));if(!m)return"";const a=m[3].length===2?"20"+m[3]:m[3];return`${a}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`}
+  case "heure":{const m=/\b(\d{1,2})\s*[h:]\s*(\d{2})?\b/i.exec(v);return m&&+m[1]<24?`${m[1].padStart(2,"0")}:${m[2]||"00"}`:""}
+  case "nombre":{const m=/-?\d+(?:[.,]\d+)?/.exec(v);return m?parseFloat(m[0].replace(",",".")):""}
+  case "telephone":{const m=v.match(RE_TEL);return m?normTel(m[0]):""}
+  case "email":{const m=v.match(RE_MAIL);return m?m[0].toLowerCase():""}
+  case "choix":{const o=(c.options||[]).find(o=>minAccent(v).includes(minAccent(o)));return o||""}
+  case "case":case "multiple":return"";
+  default:return v.length<=300?v:""}}
+function champsDepuisTexte(texte,champs){const out={};if(!champs||!champs.length)return out;
+ const lignes=String(texte||"").replace(/\r/g,"").split("\n").map(l=>l.trim()).filter(Boolean),nl=lignes.map(minAccent);
+ const etiq=c=>[c.libelle,...String(c.alias||"").split(",")].map(x=>minAccent(x).trim()).filter(x=>x.length>=2);
+ const toutes=champs.flatMap(etiq);
+ // Les champs remplis par le chauffeur sont souvent manuscrits : on ne les lit pas (risque de valeurs fausses).
+ for(const c of champs){if(c.type==="case"||c.type==="multiple"||c.qui==="remplit")continue;
+  for(const e of etiq(c)){let trouve=false;
+   for(let i=0;i<lignes.length&&!trouve;i++){const k=nl[i].indexOf(e);if(k<0)continue;
+    if(k>0&&/[a-z0-9]/.test(nl[i][k-1]))continue;  // « nom » dans « prénom »
+    let v=lignes[i].slice(k+e.length),vn=nl[i].slice(k+e.length);
+    if(/^[a-z0-9]/.test(vn))continue;
+    // S'arrête à l'intitulé d'un autre champ sur la même ligne.
+    const fin=Math.min(...toutes.filter(x=>x!==e).map(x=>{const j=vn.indexOf(x);return j>0?j:Infinity}));if(fin<Infinity){v=v.slice(0,fin);vn=vn.slice(0,fin)}
+    v=v.replace(/^[\s:.\-–]+/,"");
+    if(!v&&lignes[i+1]&&c.type!=="choix"&&!/:/.test(lignes[i+1])&&!toutes.some(x=>nl[i+1].includes(x)))v=lignes[i+1];  // valeur sous l'intitulé
+    const x=valeurChamp(c,v,lignes[i]);if(x!==""&&x!=null){out[c.id]=x;trouve=true}}
+   if(trouve)break}}
+ return out}
 
 /* ---------- Excel / CSV ---------- */
 async function lireTableau(fichier){
@@ -242,4 +279,4 @@ if(typeof document!=="undefined")(()=>{let box=null,cible=null,liste=[],minuteur
 })();
 const requeteAdresse=p=>[p.adr,[p.cp,p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
-if(typeof module!=="undefined")module.exports={ficheDepuisTexte,colonneDevinee,lignesVersFiches,normTel,cleTel};
+if(typeof module!=="undefined")module.exports={ficheDepuisTexte,champsDepuisTexte,colonneDevinee,lignesVersFiches,normTel,cleTel};

@@ -25,7 +25,7 @@ function card(t){const [l,c]=statut(t),d=Object.keys(t.st).length,o=(t.eq||[]).m
  return `<button class="tc" data-act="open" data-id="${t.id}">
  <span class="between"><span class="tdate">${longDate(t.date)}</span><span class="chip ${c}">${l}</span></span>
  ${t.nom?`<span class="tname">${esc(t.nom)}</span>`:""}
- <span class="kv"><span><b>${t.ids.length}</b>client${t.ids.length>1?"s":""}</span><span><b>${nb(km(seq(t)))}</b>km</span><span><b>${fdur(duree(seq(t)))}</b>estimées</span></span>
+ <span class="kv"><span><b>${t.ids.length}</b>client${t.ids.length>1?"s":""}</span><span><b>${nb(km(seq(t)))}</b>km</span><span><b>${fdur(duree(seq(t),t))}</b>estimées</span></span>
  <span class="tl">${I.truck}<span>Camion <b>${esc(CAMn(t.cam))}</b></span></span>
  <span class="tl">${I.users}<span>${o.length?`Avec <b>${o.map(esc).join("</b> et <b>")}</b>`:"Seul à bord"}</span></span>
  ${d?`${progBar(t)}<span class="mono small muted">${d} / ${seq(t).length} étapes faites</span>`:""}</button>`}
@@ -55,10 +55,57 @@ function tourView(){
  <div class="map" style="height:200px">${mapSVG(seq(t),{h:200,st:t.st,cur:i,act:"goto",fitCur:true})}</div>
  <div class="stepcard ${st==="ok"?"ok":st==="ko"?"bad":""}">
   ${f.isDech?`<span class="chip info" style="align-self:flex-start">${I.bin} Fin de tournée : déchetterie</span>`:""}<div class="between"><p class="who">${esc(f.nom)} ${esc(f.prenom)}</p>${st?`<span class="chip ${st==="ok"?"ok":"bad"}">${st==="ok"?"Fait":"Pas fait"}</span>`:""}</div>
+  ${(()=>{const p=passages(seq(t),t)[f.id],y=!f.isDech&&(TY(f.type_id)||TY(t.type));return p||y?`<span class="row small" style="gap:8px">${y?typeChip(y.id):""}${p?`<span class="muted">Arrivée prévue vers <b class="mono" style="color:var(--ink)">${hfr(p.arrivee)}</b></span>`:""}</span>`:""})()}
   <p class="lead" style="color:var(--ink)">${esc(f.adr)}<br>${esc(f.cp)} ${esc(f.ville)}</p>
   ${f.infos?`<div class="infos"><b>${f.isDech?"Horaires et consignes":"Infos"}</b>${esc(f.infos)}</div>`:""}
   <div class="two">${f.tel?`<a class="btn call" href="tel:${esc(String(f.tel).replace(/[^\d+]/g,""))}">${I.phone}<span>Appeler<small>${esc(f.tel)}</small></span></a>`:`<span></span>`}<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${aPos(f)?f.lat+","+f.lon:encodeURIComponent([f.adr,f.cp,f.ville].join(" "))}&travelmode=driving" target="_blank" rel="noopener">${I.nav}Itinéraire</a></div>
+  ${f.isDech?"":blocChamps(t,f)}
+  ${S.base12?blocPhoto(t,f.id):""}
  </div>`}
+/* ---------- champs du type : montrés, ou à remplir sur place ---------- */
+const fileDonnees=()=>{try{return JSON.parse(LS.get("ch-donnees")||"[]")}catch(e){return[]}};
+function blocChamps(t,f){const cs=champsDe(f.type_id);if(!cs.length)return"";const d=f.donnees||{};
+ const vus=cs.filter(c=>c.qui==="voit"&&!vide(d[c.id])),aRemplir=cs.filter(c=>c.qui==="remplit"),att=fileDonnees().some(x=>x.f===f.id);
+ return `${vus.length?`<dl class="champs-ch">${vus.map(c=>`<div><dt>${esc(c.libelle)}</dt><dd>${esc(valeurLisible(c,d[c.id]))}</dd></div>`).join("")}</dl>`:""}
+ ${aRemplir.length?`<details class="a-remplir" ${aRemplir.some(c=>vide(d[c.id]))?"open":""}><summary>À remplir sur place${aRemplir.every(c=>!vide(d[c.id]))?" · rempli":""}</summary>
+  <div class="champs-saisie">${aRemplir.map(c=>saisieChamp(c,d[c.id],"cx-")).join("")}</div>
+  <button class="btn pri full" data-act="saveDonnees" data-id="${esc(f.id)}">${I.check}Enregistrer${att?" (en attente d'envoi)":""}</button></details>`:""}`}
+let envoiDonnees=false;
+async function viderDonnees(){if(envoiDonnees||!S.jeton||!sb)return;envoiDonnees=true;
+ try{for(const x of fileDonnees()){const {error}=await sb.rpc("chauffeur_donnees",{p_jeton:S.jeton,p_tournee:x.t,p_fiche:x.f,p_donnees:x.d});
+   if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;if(error)console.warn(error);
+   LS.set("ch-donnees",JSON.stringify(fileDonnees().filter(y=>y!==x&&!(y.f===x.f&&y.le===x.le))))}}
+ finally{envoiDonnees=false}}
+
+/* ---------- photo de preuve ----------
+   Prise au passage, réduite et horodatée sur l'image, puis envoyée ; hors réseau, elle attend sur le téléphone. */
+const filePhotos=()=>{try{return JSON.parse(LS.get("ch-photos")||"[]")}catch(e){return[]}};
+const photosEnvoyees=tid=>{const o={};filePhotos().filter(x=>x.t===tid).forEach(x=>o[x.a]=x.le);return o};
+function blocPhoto(t,id){const le=t.preuves&&t.preuves[id],att=filePhotos().some(x=>x.t===t.id&&x.a===id);
+ return `<div class="photo-preuve"><label class="btn ${le?"":"pri"}" for="photoPreuve">${I.cam}${le?"Reprendre la photo":"Photo de preuve"}</label><input type="file" id="photoPreuve" accept="image/*" capture="environment" hidden data-id="${esc(id)}">
+ ${le?`<span class="small ${att?"muted":""}">${att?"En attente d'envoi · ":""}Prise le ${new Date(le).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span>`:`<span class="small muted">Horodatée, visible au bureau.</span>`}</div>`}
+async function reduirePhoto(file,le){const url=URL.createObjectURL(file);
+ try{const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error("Photo illisible"));i.src=url});
+  for(const [max,q] of [[1280,.62],[1024,.55],[800,.5],[640,.45]]){const k=Math.min(1,max/Math.max(img.width,img.height)),w=Math.round(img.width*k),h=Math.round(img.height*k);
+   const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.drawImage(img,0,0,w,h);
+   const txt=new Date(le).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}),fs=Math.max(14,Math.round(w/32));
+   x.font=`600 ${fs}px sans-serif`;const tw=x.measureText(txt).width;x.fillStyle="rgba(0,0,0,.55)";x.fillRect(w-tw-fs*1.2,h-fs*1.9,tw+fs*1.2,fs*1.9);
+   x.fillStyle="#fff";x.textBaseline="middle";x.fillText(txt,w-tw-fs*.6,h-fs*.95);
+   const d=c.toDataURL("image/jpeg",q);if(d.length<850000)return d}
+  throw new Error("Photo trop lourde")}finally{URL.revokeObjectURL(url)}}
+let envoiPhotos=false;
+async function viderPhotos(){if(envoiPhotos||!S.jeton||!sb)return;envoiPhotos=true;
+ try{for(const x of filePhotos()){const {error}=await sb.rpc("chauffeur_preuve",{p_jeton:S.jeton,p_tournee:x.t,p_arret:x.a,p_image:x.img,p_prise:x.le});
+   if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;
+   if(error)console.warn(error);  // refusée (tournée retirée, base pas à jour) : abandonnée pour ne pas bloquer la file
+   LS.set("ch-photos",JSON.stringify(filePhotos().filter(y=>!(y.t===x.t&&y.a===x.a&&y.le===x.le))))}}
+ finally{envoiPhotos=false;render()}}
+document.addEventListener("change",async e=>{if(e.target.id!=="photoPreuve"||!e.target.files.length)return;const t=CT();if(!t)return;
+ const file=e.target.files[0],id=e.target.dataset.id;e.target.value="";const le=new Date().toISOString();
+ try{const img=await reduirePhoto(file,le);const f=filePhotos().filter(x=>!(x.t===t.id&&x.a===id));f.push({t:t.id,a:id,img,le});
+  try{localStorage.setItem("ch-photos",JSON.stringify(f))}catch(_){toast("Mémoire du téléphone pleine : reconnectez-vous pour envoyer les photos en attente.",5000);return}
+  t.preuves={...(t.preuves||{}),[id]:le};Suivi.evenement("photo_preuve");toast(navigator.onLine?"Photo enregistrée":"Photo gardée sur le téléphone : envoi au retour du réseau");render();viderPhotos()}
+ catch(err){toast(err.message,4000)}});
 function dock(){const t=CT(),id=seq(t)[t.i],s=t.st[id];
  return `<div class="dock"><div class="dock-in">
  <button class="btn" data-act="prev" aria-label="Étape précédente" ${t.i===0?"disabled":""}>${I.prev}</button>
@@ -69,21 +116,21 @@ function dock(){const t=CT(),id=seq(t)[t.i],s=t.st[id];
 /* ---------- données ---------- */
 function appliquer(d){
  S.me=d.chauffeur.id;S.entNom=d.entreprise?.nom||"";const dep=d.entreprise?.depot||{};DEPOT={lat:dep.lat,lon:dep.lon,adr:dep.adr||"Dépôt"};
- CH=[{id:d.chauffeur.id,nom:d.chauffeur.nom}];const fm=new Map(),dm=new Map();CAM=[];EQ=[];LEGS.clear();
+ CH=[{id:d.chauffeur.id,nom:d.chauffeur.nom}];TYPES=d.types||[];S.base12="types" in d;/* base à jour : photos et champs */const fm=new Map(),dm=new Map();CAM=[];EQ=[];LEGS.clear();
  const anc=new Map(TOURS.map(t=>[t.id,t]));
  TOURS=d.tournees.map(x=>{x.arrets.forEach(a=>fm.set(a.id,a));if(x.dech)dm.set(x.dech.id,x.dech);
   const cam=x.camion?{id:"k"+x.id,nom:x.camion.nom,desc:x.camion.descr}:null;if(cam)CAM.push(cam);
   const eq=(x.equipiers||[]).map((n,i)=>{const e={id:`e${i}-${x.id}`,nom:n};EQ.push(e);return e.id});retenirTrace(x.trace);
   const a=anc.get(x.id),st={...(x.statuts||{}),...attente(x.id)};
-  return{id:x.id,nom:"",date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
- F=[...fm.values()];DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
+  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
+ F=[...fm.values()];fileDonnees().forEach(x=>{const f=F.find(y=>y.id===x.f);if(f)f.donnees={...(f.donnees||{}),...x.d}});DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
 async function charger(){if(!S.jeton||!sb)return;
  const {data,error}=await sb.rpc("chauffeur_tournees",{p_jeton:S.jeton});
  if(error){if(/Session expirée/.test(error.message)||error.code==="28000"){deconnecter();toast("Session expirée, reconnectez-vous.")}else toast(navigator.onLine?error.message:"Hors connexion : affichage de la dernière version.");
   const c=LS.get("ch-cache");if(c&&!S.me)try{appliquer(JSON.parse(c))}catch(e){}}
  else{appliquer(data);LS.set("ch-cache",JSON.stringify(data))}
  S.charge=true;render()}
-function deconnecter(){if(S.jeton&&sb)sb.rpc("chauffeur_deconnexion",{p_jeton:S.jeton});S.jeton=null;S.me=null;S.tour=null;LS.set("ch-jeton",null);LS.set("ch-cache",null);LS.set("ch-file",null);S.charge=true}
+function deconnecter(){if(S.jeton&&sb)sb.rpc("chauffeur_deconnexion",{p_jeton:S.jeton});S.jeton=null;S.me=null;S.tour=null;LS.set("ch-jeton",null);LS.set("ch-cache",null);LS.set("ch-file",null);LS.set("ch-photos",null);LS.set("ch-donnees",null);S.charge=true}
 
 /* Marquages en attente (hors connexion) : renvoyés dès que le réseau revient. */
 const fileAttente=()=>{try{return JSON.parse(LS.get("ch-file")||"[]")}catch(e){return[]}};
@@ -119,6 +166,9 @@ document.addEventListener("click",async e=>{
   case "prev":if(t.i>0){t.i--;noterEtape(t)}render();break;
   case "next":if(t.i<seq(t).length-1){t.i++;noterEtape(t)}render();break;
   case "goto":t.i=+el.dataset.i;noterEtape(t);render();if(S.mode==="un")scrollTo({top:0,behavior:"smooth"});break;
+  case "saveDonnees":{const f=G(el.dataset.id);if(!f)return;const d={};champsDe(f.type_id).filter(c=>c.qui==="remplit").forEach(c=>{const v=lireChamp(c,"cx-");if(v!==undefined)d[c.id]=vide(v)?null:v});
+   f.donnees={...(f.donnees||{}),...d};const q=fileDonnees().filter(x=>x.f!==f.id);q.push({t:t.id,f:f.id,d:{...(q.find(x=>x.f===f.id)||{}).d,...d},le:Date.now()});LS.set("ch-donnees",JSON.stringify(q));
+   toast(navigator.onLine?"Enregistré":"Gardé sur le téléphone : envoi au retour du réseau");render();viderDonnees().then(render);break}
   case "mark":{const id=el.dataset.id,v=el.dataset.v,adv=!!el.dataset.adv;
    if(t.st[id]===v&&!adv)delete t.st[id];else{t.st[id]=v;Suivi.evenement("arret_marque",{resultat:v})}
    if(adv&&t.i<seq(t).length-1){t.i++;toast(v==="ok"?"Fait. Étape suivante":"Pas fait. Étape suivante")}
@@ -127,7 +177,7 @@ document.addEventListener("click",async e=>{
  }
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="pin")$('[data-act="login"]').click();if(e.key==="Enter"&&e.target.id==="ent")$('[data-act="ent"]').click()});
-addEventListener("online",()=>{vider();charger()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.jeton){vider();charger()}});
+addEventListener("online",()=>{vider();viderPhotos();viderDonnees();charger()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.jeton){vider();viderPhotos();viderDonnees();charger()}});
 setInterval(()=>{if(document.visibilityState==="visible"&&S.jeton&&!CT())charger()},120000);
-render();if(S.jeton)vider().then(charger);else S.charge=true;
+render();if(S.jeton){vider().then(charger);viderPhotos();viderDonnees()}else S.charge=true;

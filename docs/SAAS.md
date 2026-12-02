@@ -131,3 +131,13 @@ service worker, cache « itinerez-lecture-v1 » à renommer si ces fichiers chan
 adresses sont placées sur la carte à ce moment-là. Avec du réseau, les photos passent par la file partagée (migration 0011) ;
 si le réseau tombe pendant l'envoi, les fichiers restants sont lus sur l'appareil. Les autres modifications (chauffeurs, camions,
 suppressions…) demandent le réseau.
+
+## Types d'intervention, horaires, photos de preuve, bilan (migration 0012)
+
+- **Types d'intervention** (Compte > Types d'intervention) : nom, couleur, durée sur place, champs propres au type. Un type archivé n'est plus proposé mais reste sur les fiches et tournées existantes. Chaque champ a une nature (texte, texte long, nombre avec unité, date, heure, case, choix, plusieurs choix, téléphone, e-mail) et un « qui » : `bureau` (jamais envoyé au chauffeur), `voit` (montré au chauffeur), `remplit` (saisi par le chauffeur sur place, fonction `chauffeur_donnees`, qui n'accepte que ces champs). Valeurs dans `fiches.donnees` (jsonb).
+- **Lecture des photos** : les champs `bureau` et `voit` sont remplis d'après leur intitulé (ou les « autres intitulés » de l'éditeur). Les champs `remplit` et les cases ne sont pas lus (manuscrits, peu fiables). Une fiche déjà connue (même téléphone) est complétée.
+- **Heure de départ** (`tournees.depart`) : heure de passage prévue à chaque étape (trajets + durée sur place du type, 15 min à la déchetterie), alerte si la déchetterie est fermée à l'heure d'arrivée prévue (éditeur et Planning).
+- **Ordre des étapes** : glisser-déposer par la poignée ⠿ (souris et doigt), flèches, bouton « Remettre en ordre » qui relance le calcul.
+- **Photos de preuve** : prises par le chauffeur à une étape, réduites (≤ 1280 px, JPEG) et horodatées sur l'image, envoyées par `chauffeur_preuve` (table `preuves`, une par arrêt). Hors réseau, elles attendent sur le téléphone.
+- **Bilan** (menu Bilan) : par mois, tournées, arrêts faits, km, temps, CO2 estimé (0,27 kg/km utilitaire, 0,75 kg/km porteur), km économisés par l'ordre calculé (`tournees.gain_km`, comparé à l'ordre de saisie, à vol d'oiseau), photos, totaux des champs « nombre » par type ; export CSV.
+- Script à passer dans Supabase : `types_photos_bilan.sql` (= migration 0012 + types du client test, `supabase/client_test_types.sql`). Tant qu'il n'est pas passé, l'appli fonctionne sans ces nouveautés (colonnes absentes retirées à l'enregistrement).

@@ -53,6 +53,7 @@ function compte(){const e=COMPTE.entreprise,a=COMPTE.abonnement,st=Facturation.e
   <details class="small"><summary>Corriger la position à la main</summary><div class="grid2" style="margin-top:8px">${fl("a-lat","Latitude",DEPOT.lat??"","text",'inputmode="decimal"')}${fl("a-lon","Longitude",DEPOT.lon??"","text",'inputmode="decimal"')}</div></details>
  </div>
  </div><div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+ ${typesCarte()}
  <div class="card"><h3>Administrateurs</h3><p class="small">${COMPTE.membres} compte${COMPTE.membres>1?"s":""} administrateur${COMPTE.membres>1?"s":""}.</p>
   ${S.invite?`<p class="note">Code d'invitation, valable 7 jours et une seule fois : <b class="mono">${esc(S.invite)}</b>. La personne crée son compte puis choisit « J'ai un code d'accès ».</p>`:""}
   <button class="btn sm" style="align-self:flex-start" data-act="inviter">${I.plus}Inviter un administrateur</button></div>

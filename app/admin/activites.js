@@ -23,3 +23,131 @@
   const d=S.td;d.ord=apres;d.manuel=true;recalculer();const y=scrollY;render();scrollTo({top:y})};
  document.addEventListener("pointerup",fin);document.addEventListener("pointercancel",fin);
 })();
+
+/* ---------- types d'intervention : éditeur (Compte) ----------
+   Nom, couleur, durée sur place. Un type archivé n'est plus proposé mais reste sur les fiches et tournées existantes. */
+const COULEURS=["#2f6fdf","#1f9d6b","#e0832f","#c2410c","#8b5cf6","#db2777","#0891b2","#6b7280"];
+const typesActifs=keep=>TYPES.filter(y=>!y.archive||y.id===keep);
+const optionsTypes=(cur,vide="Aucun")=>`<option value="">${vide}</option>${typesActifs(cur).map(y=>`<option value="${y.id}" ${y.id===cur?"selected":""}>${esc(y.nom)}${y.archive?" (archivé)":""}</option>`).join("")}`;
+function typesCarte(){const act=TYPES.filter(y=>!y.archive),arc=TYPES.filter(y=>y.archive);
+ const ligne=y=>`<li><button class="tyl" data-type="${y.id}">${typeChip(y.id,true)}<span class="grow"><b>${esc(y.nom)}</b>${y.descr?`<br><span class="small muted">${esc(y.descr)}</span>`:""}</span><span class="small muted mono nw">${y.duree} min</span></button></li>`;
+ return `<div class="card" id="types"><div class="between"><h3>Types d'intervention</h3><button class="btn sm" data-act="newType" ${BASE_0012?"":"disabled"}>${I.plus}Ajouter</button></div>
+ <p class="small muted">Chaque fiche et chaque tournée peut avoir un type. La durée sur place sert à estimer les heures de passage.</p>
+ ${!BASE_0012?`<p class="note">La base doit être mise à jour pour enregistrer les types d'intervention.</p>`:act.length?`<ul class="tylist">${act.map(ligne).join("")}</ul>`:`<p class="small">Aucun type pour l'instant.</p>`}
+ ${arc.length?`<details class="small"><summary>Archivés (${arc.length})</summary><ul class="tylist">${arc.map(ligne).join("")}</ul></details>`:""}</div>`}
+function typePanel(){const y=S.form,neu=!TY(y.id),nf=F.filter(f=>f.type_id===y.id).length,nt=TOURS.filter(t=>t.type===y.id).length;
+ return `<div class="scrim" data-act="closePanel"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Type d'intervention">
+ <div class="ph"><h2 class="grow">${neu?"Nouveau type":esc(y.nom)}</h2><button class="btn ghost" data-act="closePanel" aria-label="Fermer">${I.x}</button></div>
+ <div class="pb"><div class="card"><label class="f">Nom<input type="text" id="y-nom" value="${esc(y.nom)}" placeholder="ex. Collecte, Livraison, Enlèvement"></label>
+  <label class="f">Description<input type="text" id="y-descr" value="${esc(y.descr)}" placeholder="facultatif"></label>
+  <label class="f">Durée sur place à chaque arrêt (minutes)<input type="number" id="y-duree" min="0" max="600" step="1" inputmode="numeric" value="${esc(y.duree)}"></label>
+  <div class="f"><span>Couleur</span><div class="coul">${COULEURS.map(c=>`<button type="button" data-act="yCoul" data-c="${c}" style="--c:${c}" aria-label="Couleur ${c}" aria-pressed="${y.couleur===c}"></button>`).join("")}<input type="color" id="y-couleur" value="${esc(y.couleur)}" aria-label="Autre couleur"></div></div></div>
+  ${editeurChamps(y.champs||[])}
+  ${neu?"":`<p class="small muted">Utilisé par ${nf} fiche${nf>1?"s":""} et ${nt} tournée${nt>1?"s":""}.${y.archive?" Archivé : il n'est plus proposé.":""}</p>`}</div>
+ <div class="pf">${neu?"":`<button class="btn ghost" data-act="archType">${y.archive?"Réactiver":"Archiver"}</button>`}<span class="sp"></span><button class="btn" data-act="closePanel">Annuler</button><button class="btn pri" data-act="saveType">Enregistrer</button></div></aside>`}
+/* Champs du type : une ligne par champ (intitulé, nature, qui le remplit, choix possibles ou unité). */
+function editeurChamps(cs){const opt=(l,v)=>l.map(([k,t])=>`<option value="${k}" ${k===v?"selected":""}>${t}</option>`).join("");
+ return `<div class="card"><div class="between"><h3>Champs de la fiche</h3><button class="btn sm" data-act="ycAdd">${I.plus}Ajouter un champ</button></div>
+ <p class="small muted">En plus du nom, de l'adresse, du téléphone, de l'e-mail et de la remarque, communs à toutes les fiches.</p>
+ ${cs.length?`<ol class="champs">${cs.map((c,k)=>`<li><div class="grid2"><label class="f">Intitulé<input type="text" id="yc-lib-${k}" value="${esc(c.libelle)}" placeholder="ex. Volume estimé"></label>
+  <label class="f">Nature<select id="yc-type-${k}" data-yc="${k}">${opt(TYPES_CHAMP,c.type)}</select></label></div>
+  ${c.type==="choix"||c.type==="multiple"?`<label class="f">Choix possibles, séparés par des virgules<input type="text" id="yc-opt-${k}" value="${esc((c.options||[]).join(", "))}" placeholder="ex. Maison, Immeuble, Garage"></label>`:""}
+  ${c.type==="nombre"?`<label class="f">Unité<input type="text" id="yc-unite-${k}" value="${esc(c.unite||"")}" placeholder="ex. m³, €, kg"></label>`:""}
+  <div class="between"><label class="f">Qui<select id="yc-qui-${k}">${opt(QUI_CHAMP,c.qui||"bureau")}</select></label>
+  <span class="row" style="gap:2px;flex-wrap:nowrap;align-self:flex-end"><button class="btn ghost sm" data-act="ycMv" data-k="${k}" data-n="-1" aria-label="Monter" ${k?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="ycMv" data-k="${k}" data-n="1" aria-label="Descendre" ${k<cs.length-1?"":"disabled"}>▼</button><button class="btn ghost sm danger" data-act="ycDel" data-k="${k}" aria-label="Retirer ce champ">${I.trash}</button></span></div>
+  <details class="small"><summary>Lecture des photos</summary><label class="f">Autres intitulés sur les documents, séparés par des virgules<input type="text" id="yc-alias-${k}" value="${esc(c.alias||"")}" placeholder="ex. Vol., Volume"></label></details></li>`).join("")}</ol>`:`<p class="small">Aucun champ particulier.</p>`}</div>`}
+const listeOptions=s=>[...new Set(String(s||"").split(/[,;\n]/).map(x=>x.trim()).filter(Boolean))];
+function lireChampsType(){const cs=S.form.champs||[];cs.forEach((c,k)=>{const v=id=>$(`#yc-${id}-${k}`);if(!v("lib"))return;
+  c.libelle=v("lib").value.trim();c.type=v("type").value;c.qui=v("qui").value;c.alias=v("alias").value.trim();
+  if(v("opt"))c.options=listeOptions(v("opt").value);if(v("unite"))c.unite=v("unite").value.trim()});return cs}
+function lireType(){lireChampsType();const y=S.form;y.nom=$("#y-nom").value.trim();y.descr=$("#y-descr").value.trim();y.duree=Math.max(0,Math.min(600,Math.round(+$("#y-duree").value||0)));y.couleur=$("#y-couleur").value||y.couleur}
+async function enregistrerType(y,msg){await enr(async()=>{await sauver("types_intervention",y);const ex=TY(y.id);if(ex)Object.assign(ex,y);else TYPES.push({...y});S.panel=null},msg)}
+async function actionActivites(a,el){
+ switch(a){
+  case "newType":S.form={id:uid(),nom:"",descr:"",couleur:COULEURS[TYPES.length%COULEURS.length],duree:ARRET_MIN,archive:false,ordre:TYPES.length,champs:[]};S.panel="type";render();setTimeout(()=>$("#y-nom")?.focus(),0);return true;
+  case "yCoul":lireType();S.form.couleur=el.dataset.c;render();return true;
+  case "ycAdd":{lireType();const cs=S.form.champs=S.form.champs||[];cs.push({id:"c"+Math.random().toString(36).slice(2,8),libelle:"",type:"texte",qui:"bureau",options:[],unite:"",alias:""});render();setTimeout(()=>$(`#yc-lib-${cs.length-1}`)?.focus(),0);return true}
+  case "ycDel":{lireType();S.form.champs.splice(+el.dataset.k,1);render();return true}
+  case "ycMv":{lireType();const cs=S.form.champs,i=+el.dataset.k,j=i+(+el.dataset.n);if(j<0||j>=cs.length)return true;[cs[i],cs[j]]=[cs[j],cs[i]];render();return true}
+  case "saveType":{lireType();const y=S.form;if(!y.nom){toast("Indiquez un nom.");return true}
+   y.champs=(y.champs||[]).filter(c=>c.libelle);if(y.champs.some(c=>(c.type==="choix"||c.type==="multiple")&&!(c.options||[]).length)){toast("Indiquez les choix possibles de chaque liste.");return true}
+   if(TYPES.some(x=>x.id!==y.id&&!x.archive&&x.nom.toLowerCase()===y.nom.toLowerCase())){toast("Un type porte déjà ce nom.");return true}
+   await enregistrerType({...y},"Type enregistré");return true}
+  case "bmois":{const x=new Date(S.bmois+"-15T12:00:00");x.setMonth(x.getMonth()+(+el.dataset.n));S.bmois=dateLocale(x).slice(0,7);render();return true}
+  case "bilanCsv":bilanCsv();return true;
+  case "voirPreuve":ouvrirPreuve(el.dataset.t,el.dataset.a);return true;
+  case "archType":{lireType();const y={...S.form,archive:!S.form.archive};await enregistrerType(y,y.archive?"Type archivé : il reste sur les fiches et tournées existantes":"Type réactivé");return true}
+ }
+ return false}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-type]");if(!b||!COMPTE)return;const y=TY(b.dataset.type);S.form={...y,champs:JSON.parse(JSON.stringify(y.champs||[]))};S.panel="type";render()});
+// Nature d'un champ changée : afficher les choix ou l'unité.
+document.addEventListener("change",e=>{if(e.target.dataset.yc!=null&&S.panel==="type"){lireType();render()}});
+
+/* ---------- champs du type sur la fiche (bureau) ---------- */
+function carteChamps(f){const cs=champsDe(f.type_id);if(!cs.length)return"";const d=f.donnees||{};
+ return `<div class="card" id="champs-fiche"><h3>${esc(TY(f.type_id).nom)}</h3><div class="grid2 champs-f">${cs.map(c=>`<div class="${c.type==="long"||c.type==="multiple"?"pleine":""}">${saisieChamp(c,d[c.id],"px-")}${c.qui==="remplit"?`<span class="small muted">Rempli par le chauffeur</span>`:c.qui==="voit"?`<span class="small muted">Montré au chauffeur</span>`:""}</div>`).join("")}</div></div>`}
+function lireChampsFiche(f){const cs=champsDe(f.type_id);if(!cs.length||!document.getElementById("champs-fiche"))return;const d={...(f.donnees||{})};
+ cs.forEach(c=>{const v=lireChamp(c,"px-");if(v===undefined)return;if(vide(v))delete d[c.id];else d[c.id]=v});f.donnees=d}
+
+/* ---------- photos de preuve (prises par le chauffeur) ---------- */
+const preuveDe=(tid,arret)=>tid&&PREUVES.find(p=>p.tournee_id===tid&&p.arret===arret);
+const boutonPreuve=(tid,arret)=>{const p=preuveDe(tid,arret);return p?`<button class="btn ghost sm" data-act="voirPreuve" data-t="${tid}" data-a="${esc(arret)}" title="Photo prise le ${new Date(p.prise_le).toLocaleString("fr-FR")}" aria-label="Voir la photo de preuve">${I.cam}</button>`:""};
+function preuvePanel(){const p=S.form,g=G(p.arret),t=T(p.tournee_id);
+ return `<div class="scrim" data-act="closePanel"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Photo de preuve">
+ <div class="ph"><div class="grow"><h2>Photo de preuve</h2><span class="small muted">${esc(g?(g.isDech?g.nom:fullName(g)):"")}${t?" · "+esc(tName(t))+" · "+fdate(t.date):""}</span></div><button class="btn ghost" data-act="closePanel" aria-label="Fermer">${I.x}</button></div>
+ <div class="pb"><p class="small">Prise le <b>${new Date(p.prise_le).toLocaleString("fr-FR",{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}</b>${t?" par "+esc(CHn(t.ch)):""}.</p>
+  ${p.image?`<img class="preuve-img" src="${esc(p.image)}" alt="Photo de preuve">`:p.erreur?`<p class="note">${esc(p.erreur)}</p>`:`<div class="empty">Chargement de la photo…</div>`}
+  ${p.image?`<a class="btn sm" style="align-self:flex-start" href="${esc(p.image)}" download="preuve-${esc((t&&t.date)||"")}-${esc(g&&!g.isDech?g.nom:"arret")}.jpg">${I.dl}Télécharger</a>`:""}</div></aside>`}
+async function ouvrirPreuve(tid,arret){const m=preuveDe(tid,arret);if(!m)return;S.form={...m};S.panel="preuve";render();
+ try{const {data,error}=await sb.from("preuves").select("image").eq("tournee_id",tid).eq("arret",arret);if(error)throw error;
+  if(S.panel==="preuve"&&S.form.id===m.id){S.form.image=data&&data[0]&&data[0].image;if(!S.form.image)S.form.erreur="Photo introuvable.";render()}}
+ catch(e){if(S.panel==="preuve"){S.form.erreur=messageErreur(e);render()}}}
+
+/* ---------- bilan mensuel ----------
+   Tournées datées du mois : kilomètres et temps (itinéraire enregistré, sinon estimation), arrêts faits,
+   CO2 émis (estimation selon le gabarit du camion), kilomètres économisés par l'ordre calculé, photos de preuve,
+   et totaux des champs « nombre » des types (ex. volumes enlevés). */
+I.chart=sv('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>');
+// Facteurs d'émission indicatifs (kg CO2 par km, gazole) : utilitaire jusqu'à 3,5 t, porteur au-delà.
+const CO2_KM={leger:.27,lourd:.75};
+const co2Km=t=>{const v=vehicule(t.cam)||{};return(v.type==="poids_lourd"||(+v.poids||0)>3.5)?CO2_KM.lourd:CO2_KM.leger};
+/** Distance à vol d'oiseau (× 1,3) d'un ordre : sert à comparer l'ordre saisi et l'ordre calculé. */
+const kmVol=(ids,dech)=>{const p=[DEPOT,...ids.map(G).filter(aPos),...(dech&&D(dech)&&aPos(D(dech))?[D(dech)]:[]),DEPOT].filter(aPos);let s=0;for(let i=0;i<p.length-1;i++)s+=hav(p[i],p[i+1]);return s};
+const gainOrdre=(saisi,ordre,dech)=>Math.max(0,Math.round((kmVol(saisi,dech)-kmVol(ordre,dech))*10)/10);
+const moisLong=m=>new Date(m+"-15T12:00:00").toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
+function bilanMois(m){const ts=TOURS.filter(t=>t.date&&t.date.slice(0,7)===m),pr=new Set(ts.map(t=>t.id));
+ const r={tours:ts.length,finies:0,ok:0,ko:0,arrets:0,km:0,min:0,co2:0,gain:0,gainCo2:0,photos:PREUVES.filter(p=>pr.has(p.tournee_id)).length,ch:{},ty:{},cam:{}};
+ const ligne=(o,k,nom)=>o[k]=o[k]||{nom,tours:0,ok:0,ko:0,km:0,min:0,co2:0,sommes:{}};
+ ts.forEach(t=>{const s=seq(t),km_=km(s),mn=duree(s,t),f=co2Km(t),ok=t.ids.filter(i=>t.st[i]==="ok"),ko=t.ids.filter(i=>t.st[i]==="ko");
+  r.km+=km_;r.min+=mn;r.co2+=km_*f;r.ok+=ok.length;r.ko+=ko.length;r.arrets+=t.ids.length;if(statut(t)[0]==="Terminée")r.finies++;
+  if(t.gain){r.gain+=t.gain;r.gainCo2+=t.gain*f}
+  [[r.ch,t.ch||"-",CHn(t.ch)],[r.cam,t.cam||"-",CAMn(t.cam)]].forEach(([o,k,n])=>{const l=ligne(o,k,n);l.tours++;l.ok+=ok.length;l.ko+=ko.length;l.km+=km_;l.min+=mn;l.co2+=km_*f});
+  // Par type : celui de la fiche, sinon celui de la tournée. Les champs « nombre » sont additionnés sur les arrêts faits.
+  t.ids.forEach(i=>{const g=G(i);if(!g)return;const y=TY(g.type_id)||TY(t.type),l=ligne(r.ty,y?y.id:"-",y?y.nom:"Sans type");
+   if(t.st[i]==="ok"){l.ok++;if(y)(y.champs||[]).filter(c=>c.type==="nombre").forEach(c=>{const v=+((g.donnees||{})[c.id]);if(Number.isFinite(v)&&(g.donnees||{})[c.id]!==""){const e=l.sommes[c.id]=l.sommes[c.id]||{lib:c.libelle,unite:c.unite||"",v:0};e.v+=v}})}
+   else if(t.st[i]==="ko")l.ko++});
+  new Set(t.ids.map(i=>{const g=G(i),y=g&&(TY(g.type_id)||TY(t.type));return y?y.id:"-"})).forEach(k=>{if(r.ty[k])r.ty[k].tours++})});
+ return r}
+function bilan(){const m=S.bmois||(S.bmois=TODAY.slice(0,7)),r=bilanMois(m),kg=x=>x>=1000?nb(x/1000)+" t":Math.round(x)+" kg";
+ const decal=n=>{const x=new Date(m+"-15T12:00:00");x.setMonth(x.getMonth()+n);return dateLocale(x).slice(0,7)};
+ const tab=(titre,o,col)=>{const ls=Object.values(o).sort((a,b)=>b.ok-a.ok||b.tours-a.tours);if(!ls.length)return"";
+  return `<div class="card"><h3>${titre}</h3><div class="tblw"><table class="dt"><thead><tr><th></th><th>Tournées</th><th>Arrêts faits</th><th>Pas faits</th>${col?`<th>km</th><th class="hm">Temps</th><th class="hm">CO2</th>`:"<th>Totaux</th>"}</tr></thead>
+  <tbody>${ls.map(l=>`<tr style="cursor:default"><td><b>${esc(l.nom)}</b></td><td class="mono">${l.tours}</td><td class="mono">${l.ok}</td><td class="mono">${l.ko}</td>${col?`<td class="mono nw">${nb(l.km)}</td><td class="hm mono nw">${fdur(l.min)}</td><td class="hm mono nw">${kg(l.co2)}</td>`:`<td class="small">${Object.values(l.sommes).map(e=>`${esc(e.lib)} : <b>${nb(e.v)}${e.unite?" "+esc(e.unite):""}</b>`).join("<br>")||'<span class="muted">—</span>'}</td>`}</tr>`).join("")}</tbody></table></div></div>`};
+ return `<div class="head"><div><h2>Bilan</h2><p class="lead small">Tournées datées du mois. Kilomètres et temps d'après l'itinéraire enregistré, CO2 estimé selon le gabarit du camion.</p></div>
+ <div class="row"><button class="btn sm" data-act="bmois" data-n="-1" aria-label="Mois précédent">${I.prev}</button><b class="bmois">${moisLong(m)}</b><button class="btn sm" data-act="bmois" data-n="1" aria-label="Mois suivant" ${m>=TODAY.slice(0,7)?"disabled":""}>${I.next}</button><button class="btn sm" data-act="bilanCsv" ${r.tours?"":"disabled"}>${I.dl}Exporter (CSV)</button></div></div>
+ ${r.tours?`<div class="card"><div class="stats bstats">
+  <div class="stat"><b>${r.tours}</b><span>Tournées${r.finies?` · ${r.finies} terminée${r.finies>1?"s":""}`:""}</span></div>
+  <div class="stat"><b>${r.ok}</b><span>Arrêts faits${r.ko?` · ${r.ko} pas faits`:""}</span></div>
+  <div class="stat"><b>${nb(r.km)}</b><span>km parcourus</span></div>
+  <div class="stat"><b>${fdur(r.min)}</b><span>Temps estimé</span></div>
+  <div class="stat"><b>${kg(r.co2)}</b><span>CO2 émis (estimé)</span></div>
+  <div class="stat"><b>${nb(r.gain)} km</b><span>Économisés par l'ordre calculé${r.gainCo2?` · ${kg(r.gainCo2)} de CO2 évités`:""}</span></div>
+  <div class="stat"><b>${r.photos}</b><span>Photos de preuve</span></div></div>
+  <p class="small muted">Kilomètres économisés : écart entre l'ordre de saisie des clients et l'ordre calculé, à vol d'oiseau, enregistré à chaque calcul de tournée. Facteurs CO2 indicatifs : ${String(CO2_KM.leger).replace(".",",")} kg/km (utilitaire), ${String(CO2_KM.lourd).replace(".",",")} kg/km (porteur).</p></div>
+  ${tab("Par type d'intervention",r.ty,false)}${tab("Par chauffeur",r.ch,true)}${tab("Par camion",r.cam,true)}`
+ :`<div class="empty">Aucune tournée datée en ${moisLong(m)}.</div>`}`}
+function bilanCsv(){const m=S.bmois,ts=TOURS.filter(t=>t.date&&t.date.slice(0,7)===m).sort((a,b)=>a.date.localeCompare(b.date));
+ const q=v=>{const x=String(v??"");return/[;"\n]/.test(x)?`"${x.replace(/"/g,'""')}"`:x},n=v=>String(Math.round(v*10)/10).replace(".",",");
+ const l=[["Date","Tournée","Type","Chauffeur","Camion","Arrêts","Faits","Pas faits","km","Minutes","CO2 kg","km économisés","Photos"]];
+ ts.forEach(t=>{const s=seq(t),k=km(s);l.push([t.date,tName(t),TY(t.type)?.nom||"",CHn(t.ch),CAMn(t.cam),t.ids.length,t.ids.filter(i=>t.st[i]==="ok").length,t.ids.filter(i=>t.st[i]==="ko").length,n(k),Math.round(duree(s,t)),n(k*co2Km(t)),n(t.gain||0),PREUVES.filter(p=>p.tournee_id===t.id).length])});
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+l.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv"}));a.download=`bilan-${m}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}

@@ -3,7 +3,7 @@
 const S={view:"planning",q:"",ville:"",tf:"",sort:{k:"nom",d:1},sel:new Set(),panel:null,form:null,confirm:false,
  tq:"",tch:"",tst:"",tcam:"",tfo:false,td:null,tpq:"",imp:null,cq:"",pday:addDays(TODAY,1),pstart:monday(TODAY),cal:null,pmode:"veille",file:[],busy:false,lecture:""};
 I.cog=sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
-const NAV=[["planning","Planning",I.cal],["tournees","Tournées",I.route],["fiches","Fiches",I.doc],["chauffeurs","Équipe",I.users],["dech","Déchetteries",I.bin],["compte","Compte",I.cog]];
+const NAV=[["planning","Planning",I.cal],["tournees","Tournées",I.route],["fiches","Fiches",I.doc],["chauffeurs","Équipe",I.users],["dech","Déchetteries",I.bin],["bilan","Bilan",sv('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/>')],["compte","Compte",I.cog]];
 const toursOf=id=>TOURS.filter(t=>t.ids.includes(id));
 const upcoming=t=>statut(t)[0]!=="Terminée";
 
@@ -13,7 +13,7 @@ function render(){
  const nav=NAV.map(([k,l,ic])=>`<button data-nav="${k}" ${cur===k?'aria-current="page"':''}>${ic}${l}</button>`).join("");
  $("#sideNav").innerHTML=nav;$("#tabNav").innerHTML=nav;
  $("#entNom").textContent=$("#entNom2").textContent=COMPTE.entreprise.nom;
- $("#main").innerHTML=bandeau()+({planning,fiches,tournees,tedit,chauffeurs,dech:dechView,import:importer,compte})[S.view]();
+ $("#main").innerHTML=bandeau()+({planning,fiches,tournees,tedit,chauffeurs,dech:dechView,import:importer,compte,bilan})[S.view]();
  $("#layer").innerHTML=S.panel?panel():"";
  const clair=S.panel==="dech"&&S.view==="dech";document.body.dataset.panel=S.panel?(clair?"clair":"1"):"";
  monterCartes();monterCarteOsm();
@@ -24,12 +24,12 @@ const sortTh=(k,l,cls="")=>`<th class="${cls}" ${S.sort.k===k?`aria-sort="${S.so
 function ficheRows(){
  const q=S.q.trim().toLowerCase();
  let r=F.filter(f=>(!q||[f.nom,f.prenom,f.tel,f.email,f.adr,f.ville,f.cp,f.infos,f.notes].join(" ").toLowerCase().includes(q))
-  &&(!S.ville||f.ville===S.ville)
+  &&(!S.ville||f.ville===S.ville)&&(!S.fty||(S.fty==="sans"?!TY(f.type_id):f.type_id===S.fty))
   &&(!S.tf||(S.tf==="sans"?!toursOf(f.id).some(upcoming):toursOf(f.id).some(upcoming))));
  const k=S.sort.k;r.sort((a,b)=>String(a[k]).localeCompare(String(b[k]),"fr")*S.sort.d);return r}
 function fiches(){
  const rows=ficheRows(),villes=[...new Set(F.map(f=>f.ville))].sort();
- const allSel=rows.length&&rows.every(f=>S.sel.has(f.id)),nf=[S.ville,S.tf].filter(Boolean).length;
+ const allSel=rows.length&&rows.every(f=>S.sel.has(f.id)),nf=[S.ville,S.tf,S.fty].filter(Boolean).length;
  return `<div class="head"><div><h2>Fiches clients</h2><p class="lead small">${F.length} fiches. Seul le bureau peut les voir et les modifier.</p></div>
  <div class="row"><label class="btn pri" for="phIn" title="Fiche papier, courrier, bon : lu sur votre appareil">${I.cam}Photo ou PDF</label><label class="btn" for="xlIn" title="Une ligne par client (.xlsx, .xls, .ods, .csv)">${I.xls}Excel</label><button class="btn" data-act="newFiche">${I.plus}Nouvelle fiche</button>
  <input type="file" id="phIn" accept="image/*,application/pdf" multiple hidden><input type="file" id="xlIn" accept=".xlsx,.xls,.ods,.csv" hidden></div></div>
@@ -37,13 +37,14 @@ function fiches(){
  <div class="tool"><div class="search">${I.search}<input type="search" id="q" placeholder="Nom, téléphone, e-mail, adresse, infos…" value="${esc(S.q)}" autocomplete="off"></div>
  <div class="fwrap"><button class="btn ${nf?"on":""}" data-act="tfilt" aria-expanded="${!!S.tfo}">${I.sort}Filtres${nf?`<span class="badge">${nf}</span>`:""}</button>
  ${S.tfo?`<div class="fpop"><label class="f">Commune<select id="ville"><option value="">Toutes</option>${villes.map(v=>`<option ${v===S.ville?"selected":""}>${esc(v)}</option>`).join("")}</select></label>
+  ${TYPES.length?`<label class="f">Type d'intervention<select id="fty"><option value="">Tous</option>${TYPES.map(y=>`<option value="${y.id}" ${S.fty===y.id?"selected":""}>${esc(y.nom)}</option>`).join("")}<option value="sans" ${S.fty==="sans"?"selected":""}>Sans type</option></select></label>`:""}
   <div class="f"><span>Tournée</span><div class="chips">${[["sans","Sans tournée prévue"],["avec","Dans une tournée prévue"]].map(([k,l])=>`<button class="chip ${S.tf===k?"sp":""}" data-act="ftf" data-v="${k}">${l}</button>`).join("")}</div></div>
   <div class="between"><button class="btn ghost sm" data-act="fclear" ${nf?"":"disabled"}>Tout effacer</button><button class="btn pri sm" data-act="tfilt">Voir ${rows.length} fiche${rows.length>1?"s":""}</button></div></div>`:""}</div>
  </div>
  ${S.sel.size?`<div class="bulk"><b>${S.sel.size} sélectionnée${S.sel.size>1?"s":""}</b><select id="bulkTour"><option value="">Ajouter à une tournée…</option>${TOURS.filter(upcoming).map(t=>`<option value="${t.id}">${esc(tName(t))} · ${fdate(t.date)}</option>`).join("")}<option value="new">Nouvelle tournée avec ces fiches</option></select><button class="btn sm danger" data-act="bulkDel">${I.trash}Supprimer</button><button class="btn sm ghost" data-act="clearSel">Annuler</button></div>`:""}
  ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th><input type="checkbox" data-act="selAll" ${allSel?"checked":""} aria-label="Tout sélectionner"></th>${sortTh("nom","Nom")}${sortTh("prenom","Prénom")}${sortTh("tel","Téléphone")}${sortTh("email","E-mail","hm")}${sortTh("adr","Adresse")}${sortTh("ville","Commune")}<th>Tournées</th>${sortTh("cree","Créée","hm")}</tr></thead>
  <tbody>${rows.map(f=>{const ts=toursOf(f.id).filter(upcoming);return `<tr data-row="${f.id}" class="${S.sel.has(f.id)?"sel":""}"><td class="ck"><input type="checkbox" data-ck="${f.id}" ${S.sel.has(f.id)?"checked":""} aria-label="Sélectionner"></td>
-  <td class="lead1 nw"><b>${esc(f.nom.toUpperCase())}</b><span class="mo"> ${esc(f.prenom)}</span></td><td class="hm">${esc(f.prenom)}</td><td class="mono nw">${esc(f.tel)}</td><td class="hm">${esc(f.email)||'<span class="muted">—</span>'}</td><td>${esc(f.adr)}</td><td>${esc(f.cp)} ${esc(f.ville)}</td>
+  <td class="lead1 nw">${typeChip(f.type_id,true)} <b>${esc(f.nom.toUpperCase())}</b><span class="mo"> ${esc(f.prenom)}</span></td><td class="hm">${esc(f.prenom)}</td><td class="mono nw">${esc(f.tel)}</td><td class="hm">${esc(f.email)||'<span class="muted">—</span>'}</td><td>${esc(f.adr)}</td><td>${esc(f.cp)} ${esc(f.ville)}</td>
   <td><span class="chips">${ts.length?ts.map(t=>`<span class="chip">${esc(tName(t))}</span>`).join(""):'<span class="chip">Aucune</span>'}</span></td><td class="hm mono small nw">${new Date(f.cree).toLocaleDateString("fr-FR")}</td></tr>`}).join("")}</tbody></table></div>
  <span class="foot-count">${rows.length} fiche${rows.length>1?"s":""} affichée${rows.length>1?"s":""}${rows.length<F.length?` sur ${F.length}`:""}</span>`:`<div class="empty">Aucune fiche ne correspond à la recherche.</div>`}`}
 
@@ -53,6 +54,8 @@ function panel(){
  if(S.panel==="eq")return eqPanel();
  if(S.panel==="cam")return camPanel();
  if(S.panel==="dech")return dechPanel();
+ if(S.panel==="type")return typePanel();
+ if(S.panel==="preuve")return preuvePanel();
  const f=S.form,isNew=!G(f.id),hi=k=>S.form._photo&&f[k]?' class="read"':"";
  const fld=(k,l,t="text",ph="")=>`<label class="f">${l}<input type="${t}" id="p-${k}" value="${esc(f[k])}" placeholder="${ph}" autocomplete="off"${hi(k)}></label>`;
  const hist=isNew?[]:toursOf(f.id);
@@ -62,6 +65,8 @@ function panel(){
   ${f._photo?`<p class="note">Lu sur « ${esc(f._src||"le fichier")} »${S.file.length?` · encore ${S.file.length} fiche${S.file.length>1?"s":""} à vérifier après celle-ci`:""}. Vérifiez les champs surlignés.</p>${f._texte?`<details class="small"><summary>Texte lu sur le document</summary><pre style="white-space:pre-wrap;font:.75rem var(--f-mono);max-height:180px;overflow:auto">${esc(f._texte)}</pre></details>`:""}`:""}
   ${(()=>{const k=cleTel(f.tel),o=k.length>=9&&F.find(x=>x.id!==f.id&&cleTel(x.tel)===k);return o?`<p class="note">Une fiche existe déjà avec ce téléphone : <b>${esc(fullName(o))}</b>, ${esc(o.adr)} ${esc(o.ville)}. <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useExisting" data-id="${o.id}">Mettre à jour cette fiche</button></p>`:""})()}
   <div class="card"><h3>Identité</h3><div class="grid2">${fld("nom","Nom")}${fld("prenom","Prénom")}</div></div>
+  ${TYPES.length?`<div class="card"><h3>Type d'intervention</h3><select id="p-type_id" aria-label="Type d'intervention">${optionsTypes(f.type_id||"")}</select></div>`:""}
+  ${carteChamps(f)}
   <div class="card"><h3>Contact</h3><div class="grid2">${fld("tel","Téléphone","tel","06 12 34 56 78")}${fld("email","E-mail","email","facultatif")}</div></div>
   <div class="card"><h3>Adresse</h3>${fld("adr","N° et rue").replace("<input ",'<input data-adr="p" ')}<div class="grid2">${fld("cp","Code postal")}${fld("ville","Commune")}</div>
    ${f.lat?`<div class="map" style="height:150px">${pinMap(f)}</div><span class="small muted mono">Position trouvée : ${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}</span>`:`<span class="small muted">La position sera recherchée à l'enregistrement.</span>`}</div>
@@ -74,7 +79,7 @@ function panel(){
  <div class="pf">${isNew?"":`<button class="btn ghost danger" data-act="askDel">${I.trash}<span class="lbl">Supprimer</span></button><button class="btn ghost" data-act="dup">${I.copy}<span class="lbl">Dupliquer</span></button>`}<span class="sp"></span><button class="btn" data-act="closePanel">Annuler</button><button class="btn pri" data-act="saveFiche">Enregistrer</button></div>
  </aside>`}
 function pinMap(f){const tmp=!G(f.id);if(tmp)F.push(f);const o=mapSVG([f.id],{h:150,route:false,labels:false,focus:true});if(tmp)F.pop();return o}
-function readPanel(){["nom","prenom","tel","email","adr","cp","ville","infos","notes","dech"].forEach(k=>{const e=$("#p-"+k);if(e)S.form[k]=e.value.trim()})}
+function readPanel(){lireChampsFiche(S.form);["nom","prenom","tel","email","adr","cp","ville","infos","notes","dech","type_id"].forEach(k=>{const e=$("#p-"+k);if(e)S.form[k]=e.value.trim()})}
 
 /* ---------- tournées ---------- */
 const crewCell=t=>`<b>${esc(CHn(t.ch))}</b>${t.eq&&t.eq.length?`<span class="muted"> + ${t.eq.map(PN).map(esc).join(", ")}</span>`:""}`;
@@ -87,6 +92,7 @@ function dayIssues(ts){const out=[],seen={},cl={};
  Object.entries(cams).forEach(([c,l])=>{if(l.length>1)out.push(`Le camion ${esc(CAMn(c))} est prévu dans ${l.length} tournées : ${l.map(t=>"« "+esc(tName(t))+" »").join(" et ")}.`)});
  ts.forEach(t=>{if(!t.ch)out.push(`« ${esc(tName(t))} » n'a pas de chauffeur.`)});
  ts.forEach(t=>{if(!t.eq||!t.eq.length)out.push(`« ${esc(tName(t))} » n'a pas d'équipier.`)});
+ ts.forEach(t=>alertesHoraires(t).forEach(m=>out.push(`« ${esc(tName(t))} » : ${esc(m)}`)));
  return out}
 function monday(d){const x=new Date(d+"T12:00:00"),w=(x.getDay()+6)%7;return addDays(d,-w)}
 function calPop(d){const m=S.cal,first=new Date(m+"-01T12:00:00"),start=monday(m+"-01"),days=[...Array(42)].map((_,n)=>addDays(start,n));
@@ -143,12 +149,14 @@ function tournees(){
   <div class="between"><button class="btn ghost sm" data-act="tclear" ${nf?"":"disabled"}>Tout effacer</button><button class="btn pri sm" data-act="tfilt">Voir ${rows.length} tournée${rows.length>1?"s":""}</button></div></div>`:""}</div>
  </div>
  ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th>Date</th><th>Communes</th><th>Camion</th><th>Équipe</th><th>Clients</th><th class="hm">Distance</th><th>Statut</th><th class="hm">Avancement</th></tr></thead>
- <tbody>${rows.map(t=>{const [l,c]=statut(t);return `<tr data-tour="${t.id}"><td class="nw mono small">${fdate(t.date)}</td><td class="lead1"><b>${esc(tName(t))}</b></td><td><span class="chip">${esc(CAMn(t.cam))}</span></td><td>${crewCell(t)}</td><td class="mono">${t.ids.length}<span class="mo"> clients</span></td><td class="hm mono nw">${nb(km(seq(t)))} km</td><td>${importChip(t)||`<span class="chip ${c}">${l}</span>`}</td><td class="hm"><div class="bar">${progBar(t)}</div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Aucune tournée ne correspond.</div>`}`}
+ <tbody>${rows.map(t=>{const [l,c]=statut(t);return `<tr data-tour="${t.id}"><td class="nw mono small">${fdate(t.date)}</td><td class="lead1">${typeChip(t.type,true)} <b>${esc(tName(t))}</b></td><td><span class="chip">${esc(CAMn(t.cam))}</span></td><td>${crewCell(t)}</td><td class="mono">${t.ids.length}<span class="mo"> clients</span></td><td class="hm mono nw">${nb(km(seq(t)))} km</td><td>${importChip(t)||`<span class="chip ${c}">${l}</span>`}</td><td class="hm"><div class="bar">${progBar(t)}</div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Aucune tournée ne correspond.</div>`}`}
 const busy=(pid,d)=>d.date&&TOURS.find(t=>t.id!==d.id&&t.date===d.date&&(t.ch===pid||(t.eq||[]).includes(pid)));
 const busyCam=(cid,d)=>cid&&d.date&&TOURS.find(t=>t.id!==d.id&&t.date===d.date&&t.cam===cid);
 function tedit(){
  const d=S.td,old=d.id&&T(d.id),sel=F.filter(f=>d.sel.has(f.id)).map(f=>f.id),ord=ordreCourant(d,sel),full=sel.length&&d.dech&&D(d.dech)?[...ord,"D:"+d.dech]:ord;
+ const tt={type:d.type,depart:d.depart,date:d.date,dech:d.dech,ids:ord},pas=passages(full,tt),alH=sel.length?alertesHoraires(tt):[];
  const q=S.tpq.toLowerCase();const list=F.filter(f=>!q||(fullName(f)+" "+f.ville+" "+f.adr).toLowerCase().includes(q));
+ if(d.type)list.sort((a,b)=>(b.type_id===d.type)-(a.type_id===d.type));  // fiches du type de la tournée d'abord
  const other=id=>TOURS.find(t=>t.id!==d.id&&upcoming(t)&&t.ids.includes(id));
  return `<button class="btn ghost sm" style="align-self:flex-start;padding-left:2px" data-nav="${S.back||"tournees"}">← ${S.back==="planning"?"Planning":"Tournées"}</button>
  <div class="head"><h2>${old?esc(tName(old)):"Nouvelle tournée"}</h2>${old?importChip(old)||`<span class="chip ${statut(old)[1]}">${statut(old)[0]}</span>`:""}</div>
@@ -157,22 +165,23 @@ function tedit(){
    <div class="grid2"><label class="f">Jour<input type="date" id="td-date" value="${d.date}"></label><label class="f">Camion<select id="td-cam"><option value="">À choisir</option>${CAM.map(c=>`<option value="${c.id}" ${c.id===d.cam?"selected":""}>${esc(c.nom)} · ${esc(c.desc)}${busyCam(c.id,d)?` (déjà dans « ${esc(tName(busyCam(c.id,d)))} »)`:""}</option>`).join("")}</select></label></div>
    <div class="grid3"><label class="f">Chauffeur<select id="td-ch"><option value="">À choisir</option>${CH.map(c=>`<option value="${c.id}" ${c.id===d.ch?"selected":""}>${esc(c.nom)}</option>`).join("")}</select></label>
    ${[0,1].map(k=>`<label class="f">Équipier ${k+1}<select id="td-eq${k}"><option value="">${k?"Personne":"Aucun"}</option>${EQ.map(x=>`<option value="${x.id}" ${d.eq[k]===x.id?"selected":""} ${d.eq[1-k]===x.id?"disabled":""}>${esc(x.nom)}${busy(x.id,d)?` (déjà dans « ${esc(tName(busy(x.id,d)))} »)`:""}</option>`).join("")}</select></label>`).join("")}</div>
+   <div class="grid2">${TYPES.length?`<label class="f">Type d'intervention<select id="td-type">${optionsTypes(d.type||"")}</select></label>`:""}<label class="f">Départ du dépôt<input type="time" id="td-depart" value="${esc(d.depart||"")}" placeholder="${DEPART_DEFAUT}"></label></div>
    <span class="vis">${I.cal}${d.date?`Prévue le ${fdate(d.date)} · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="unplan">retirer du planning</button>`:"Pas encore planifiée : vous pourrez la poser sur un jour depuis le Planning."}</span>
    <span class="vis">${I.users}Camion et équipe visibles sur le téléphone du chauffeur.</span>
    <label class="f">Déchetterie en fin de tournée<select id="td-dech"><option value="">Aucune, retour direct au dépôt</option>${DECH.map(x=>`<option value="${x.id}" ${x.id===d.dech?"selected":""}>${esc(x.nom)}${d.date&&ouvertureJour(x,d.date)?" · "+esc(ouvertureJour(x,d.date)):""}</option>`).join("")}</select></label>
-   ${d.dech&&d.date&&ouvertureJour(D(d.dech),d.date)==="fermée ce jour"?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(D(d.dech).nom)} est fermée le ${fdate(d.date)}.</span>`:""}
+   ${alH.map(m=>`<span class="vis" style="color:var(--warn)">${I.warn}${esc(m)}</span>`).join("")}
    ${sel.length&&proposeDech(sel,d.date)?`<span class="vis">${I.bin}Proposée par les fiches : ${esc(D(proposeDech(sel,d.date)).nom)}${d.dech!==proposeDech(sel,d.date)?` · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useProp">utiliser celle-ci</button>`:""}</span>`:""}</div>
   <div class="card"><div class="between"><h3>Clients</h3><span class="row"><label class="btn sm" for="phTour" title="Chaque document lu devient une fiche, ajoutée à cette tournée">${I.cam}Photo ou PDF</label><input type="file" id="phTour" accept="image/*,application/pdf" multiple hidden><span class="chip sp">${sel.length} choisi${sel.length>1?"s":""}</span></span></div>
    ${chargeCarte()}${S.lecture?`<span class="vis">${I.clock}${esc(S.lecture)}</span>`:""}
    <div class="search">${I.search}<input type="search" id="tpq" placeholder="Chercher un client, une commune" value="${esc(S.tpq)}" autocomplete="off"></div>
-   <ul class="pick">${list.map(f=>{const o=other(f.id);return `<li><label><input type="checkbox" data-pick="${f.id}" ${d.sel.has(f.id)?"checked":""}><span><b>${esc(fullName(f))}</b><br><span class="small muted">${esc(f.ville)}${o?` · déjà dans « ${esc(tName(o))} » (${esc(CHn(o.ch))})`:""}</span></span></label></li>`}).join("")}</ul></div>
+   <ul class="pick">${list.map(f=>{const o=other(f.id);return `<li><label><input type="checkbox" data-pick="${f.id}" ${d.sel.has(f.id)?"checked":""}><span><b>${esc(fullName(f))}</b> ${typeChip(f.type_id,true)}<br><span class="small muted">${esc(f.ville)}${o?` · déjà dans « ${esc(tName(o))} » (${esc(CHn(o.ch))})`:""}</span></span></label></li>`}).join("")}</ul></div>
  </div>
  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
-  ${sel.length?`<div class="card"><div class="stats"><div class="stat"><b>${sel.length}</b><span>Clients</span></div><div class="stat"><b>${nb(km(full))}</b><span>km</span></div><div class="stat"><b>${fdur(duree(full))}</b><span>Durée estimée</span></div>${old&&partie(old)?`<div class="stat"><b>${Object.keys(old.st).length}/${old.ids.length}</b><span>Traités</span></div>`:""}</div>
+  ${sel.length?`<div class="card"><div class="stats"><div class="stat"><b>${sel.length}</b><span>Clients</span></div><div class="stat"><b>${nb(km(full))}</b><span>km</span></div><div class="stat"><b>${fdur(duree(full,tt))}</b><span>Durée estimée</span></div><div class="stat"><b>${hfr(pas.retour)}</b><span>Retour au dépôt</span></div>${old&&partie(old)?`<div class="stat"><b>${Object.keys(old.st).length}/${old.ids.length}</b><span>Traités</span></div>`:""}</div>
    <div class="map" style="height:300px">${mapSVG(full,{h:300,st:old?old.st:null})}</div>
    ${d.calc?`<span class="vis">${I.clock}${esc(d.calc)}</span>`:""}${d.alerte?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(d.alerte)}</span>`:""}${aPos(DEPOT)?"":`<p class="note">Réglez l'adresse du dépôt dans <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-nav="compte">Compte</button> pour calculer l'ordre de passage.</p>`}
    <div class="between"><span class="small muted">${d.manuel?"Ordre choisi à la main.":"Ordre calculé automatiquement."}${ord.length>1?" Glissez une étape pour la déplacer.":""}</span>${ord.length>1?`<button class="btn sm" data-act="autoOrd" title="Recalcule le meilleur ordre de passage">${I.route}Remettre en ordre</button>`:""}</div>
-   <ol class="steps" data-glisse>${full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li${g.isDech||ord.length<2?"":` data-etape="${id}"`}>${g.isDech||ord.length<2?"<span></span>":`<span class="poignee" aria-hidden="true" title="Glisser pour déplacer">⠿</span>`}<span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join("")}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
+   <ol class="steps" data-glisse>${full.map((id,j)=>{const g=G(id),s=old&&old.st[id],fl=g.isDech||ord.length<2?"":`<span class="mv"><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="-1" aria-label="Monter" ${j?"":"disabled"}>▲</button><button class="btn ghost sm" data-act="mvStop" data-i="${j}" data-n="1" aria-label="Descendre" ${j<ord.length-1?"":"disabled"}>▼</button></span>`;return `<li${g.isDech||ord.length<2?"":` data-etape="${id}"`}>${g.isDech||ord.length<2?"<span></span>":`<span class="poignee" aria-hidden="true" title="Glisser pour déplacer">⠿</span>`}<span class="k ${s==="ok"?"ok":s==="ko"?"bad":""}" ${g.isDech&&!s?'style="background:var(--info);border-radius:6px"':""}>${g.isDech?"Dé":j+1}</span><span class="go" style="cursor:default"><b>${esc(g.isDech?g.nom:fullName(g))}</b><span><span class="eta" title="Arrivée prévue">${pas[id]?hfr(pas[id].arrivee):""}</span>${esc(g.adr)}, ${esc(g.ville)}${aPos(g)?"":' · <b style="color:var(--warn)">position inconnue</b>'}</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">${old?boutonPreuve(old.id,id):""}${s?`<span class="chip ${s==="ok"?"ok":"bad"}">${s==="ok"?"Fait":"Pas fait"}</span>`:""}${fl}</span></li>`}).join("")}</ol></div>`:`<div class="empty">Cochez des clients : l'ordre de passage se calcule tout seul.</div>`}
  </div></div>
  <div class="sticky-actions">${old?`<button class="btn ghost danger" data-act="delTour">${I.trash}Supprimer</button><button class="btn ghost" data-act="dupTour">${I.copy}Dupliquer</button>`:""}<span class="grow"></span>
   <button class="btn" data-act="saveTour" data-s="0" ${sel.length&&!S.busy?"":"disabled"}>Enregistrer</button>${d.date&&d.ch&&d.cam?`<button class="btn pri" data-act="saveTour" data-s="1" ${sel.length&&!S.busy?"":"disabled"}>${old&&partie(old)?"Mettre à jour chez":"Envoyer à"} ${esc(CHn(d.ch))}</button>`:`<span class="small muted">Pour envoyer : ${[!d.date&&"un jour",!d.cam&&"un camion",!d.ch&&"un chauffeur"].filter(Boolean).join(", ")}</span>`}</div>`}
@@ -303,18 +312,24 @@ async function lireDocument(f,nom,maj){let pages=[];
    const {texte,conf}=await ocrDetail(await imagePourOcr(f,r),m=>maj(/pr[ée]paration/i.test(m)?"Préparation de la lecture (première fois)":null),x=>maj(null,base+x*.7/rot.length));
    const fi=ficheDepuisTexte(texte),note=conf+15*[fi.tel,fi.adr,fi.cp,fi.nom].filter(Boolean).length;if(!best||note>best.note)best={texte,note};if(fi.adr&&fi.tel&&conf>=65)break}
   pages=[best.texte]}
- return pages.filter(t=>t&&t.trim().length>10).map(t=>({...blank(),...ficheDepuisTexte(t)}))}
+ return pages.filter(t=>t&&t.trim().length>10).map(t=>({...blank(),...ficheDepuisTexte(t),_texte:t}))}
 /** Enregistre les fiches lues : réutilise une fiche connue (même téléphone), sinon l'enregistre même incomplète
  * (« À compléter », à corriger ensuite dans la liste). Renvoie les fiches à mettre dans la tournée. */
-async function enregistrerLus(lus,idx,bilan,maj){const prises=[],neuves=[];
+async function enregistrerLus(lus,idx,bilan,maj,type){const prises=[],neuves=[],completees=[];
  if(!lus.length)bilan.vides++;
  for(const l of lus){const cle=cleTel(l.tel),ex=cle.length>=9&&idx.get(cle);
-  if(ex){if(!prises.includes(ex)){prises.push(ex);bilan.connues++}continue}
-  if(!l.nom)l.nom=l.ville?"À compléter ("+l.ville+")":"À compléter";
+  if(ex){if(!prises.includes(ex)){prises.push(ex);bilan.connues++}
+   // Fiche connue : les champs du type lus sur ce nouveau document la complètent (nouvelle intervention, même client).
+   const ty=ex.type_id||type,dn=ty?champsDepuisTexte(l._texte,champsDe(ty)):{};
+   if(Object.keys(dn).length||(!ex.type_id&&type)){ex.type_id=ty;ex.donnees={...(ex.donnees||{}),...dn};if(!completees.includes(ex))completees.push(ex)}
+   continue}
+  if(!l.nom)l.nom=l.ville?"À compléter ("+l.ville+")":"À compléter";if(type&&!l.type_id)l.type_id=type;
+  if(l.type_id)l.donnees={...champsDepuisTexte(l._texte,champsDe(l.type_id)),...(l.donnees||{})};delete l._texte;
   neuves.push(l);prises.push(l);if(cle.length>=9)idx.set(cle,l)}
  for(const [j,o] of neuves.entries()){maj(`Placement sur la carte${neuves.length>1?` (${j+1}/${neuves.length})`:""}`,.75+.2*j/neuves.length);
   if(o.adr||o.ville)await placerFiche(o,true);if(aPos(o))o.dech=nearestDech(o);else if(horsLigne())bilan.plus=(bilan.plus||0)+1;else bilan.ko++}
  if(neuves.length){maj("Enregistrement",.97);await sauverPlusieurs("fiches",neuves);F.unshift(...neuves);bilan.neuves+=neuves.length}
+ if(completees.length)await sauverPlusieurs("fiches",completees);
  return prises}
 function bilanTexte(b){const parts=[];
  if(b.neuves)parts.push(`${b.neuves} fiche${b.neuves>1?"s":""} enregistrée${b.neuves>1?"s":""}`);
@@ -336,14 +351,14 @@ async function lireFichiers(files,pourTour){files=[...files];const N=files.lengt
  const idx=parTel(),bilan={neuves:0,connues:0,ko:0,vides:0};
  for(const [k,f] of files.entries()){const nom=f.name||"photo";ch.k=k;ch.nom=nom;maj("Lecture",0);
   let lus=[];try{lus=await lireDocument(f,nom,maj)}catch(e){toast(`« ${nom} » : ${e.message}`,4500)}
-  try{const prises=await enregistrerLus(lus,idx,bilan,maj);if(d&&prises.length){prises.forEach(x=>d.sel.add(x.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date)}}catch(e){toast(messageErreur(e),4500)}
+  try{const prises=await enregistrerLus(lus,idx,bilan,maj,d&&d.type);if(d&&prises.length){prises.forEach(x=>d.sel.add(x.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date)}}catch(e){toast(messageErreur(e),4500)}
   ch.k=k+1;maj("Fichier lu",0);if(tour)await poserTour(false)}
  S.charge=null;veille();
  if(d){recalculer();await poserTour(true)}
  toast((bilanTexte(bilan)||"Aucune fiche lue dans ces fichiers")+".",5000);render()}
 /** Tournée de l'éditeur, créée en base si elle n'existe pas encore. */
 function tourPourImport(d){try{readTd()}catch(e){}
- let t=d.id&&T(d.id);if(!t){t={id:uid(),nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids:[],st:{},i:0,trace:[],envoyee:false,prog:""};d.id=t.id;TOURS.push(t)}
+ let t=d.id&&T(d.id);if(!t){t={id:uid(),nom:"",type:d.type||"",depart:d.depart||"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids:[],st:{},i:0,trace:[],envoyee:false,prog:""};d.id=t.id;TOURS.push(t)}
  return t}
 /** Empêche l'écran de se mettre en veille pendant un import (iOS 16.4+, Android). Renvoie la fonction qui libère. */
 async function garderEveille(){try{if(navigator.wakeLock){let v=await navigator.wakeLock.request("screen");
@@ -359,12 +374,12 @@ function suivanteLue(){if(S.file.length){S.form=S.file.shift();S.panel="fiche";S
 /* ---------- actions ---------- */
 function go(fn){fn();render();scrollTo({top:0})}
 function keepFocus(id,fn){const e=$("#"+id),p=e?.selectionStart;fn();render();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(p,p)}catch(_){}}}
-const blank=()=>({id:uid(),nom:"",prenom:"",tel:"",email:"",adr:"",cp:"",ville:"",infos:"",notes:"",dech:"",cree:new Date().toISOString(),lat:null,lon:null});
-function readTd(){const d=S.td;d.date=$("#td-date").value;d.ch=$("#td-ch").value;d.dech=$("#td-dech").value;d.cam=$("#td-cam").value;d.eq=[$("#td-eq0").value,$("#td-eq1").value].filter(Boolean)}
-function openTourEditor(t){S.td=t?{id:t.id,nom:t.nom,cam:t.cam||"",date:t.date,ch:t.ch,eq:[...(t.eq||[])],dech:t.dech||"",dechAuto:false,sel:new Set(t.ids),ord:[...t.ids],trace:t.trace,cle:t.ids.slice().sort().join()+"|"+(t.dech||"")+"|"+(t.cam||"")}
- :{id:null,nom:"",cam:"",date:S.view==="planning"?S.pday:"",ch:CH[0]?.id||"",eq:[],dech:"",dechAuto:true,sel:new Set(),ord:[]};S.back=S.view==="planning"?"planning":"tournees";S.tpq="";S.view="tedit"}
+const blank=()=>({id:uid(),nom:"",prenom:"",tel:"",email:"",adr:"",cp:"",ville:"",infos:"",notes:"",dech:"",cree:new Date().toISOString(),lat:null,lon:null,type_id:"",donnees:{}});
+function readTd(){const d=S.td;if($("#td-type"))d.type=$("#td-type").value;if($("#td-depart"))d.depart=$("#td-depart").value;d.date=$("#td-date").value;d.ch=$("#td-ch").value;d.dech=$("#td-dech").value;d.cam=$("#td-cam").value;d.eq=[$("#td-eq0").value,$("#td-eq1").value].filter(Boolean)}
+function openTourEditor(t){S.td=t?{id:t.id,nom:t.nom,type:t.type||"",depart:t.depart||"",cam:t.cam||"",date:t.date,ch:t.ch,eq:[...(t.eq||[])],dech:t.dech||"",dechAuto:false,sel:new Set(t.ids),ord:[...t.ids],trace:t.trace,cle:t.ids.slice().sort().join()+"|"+(t.dech||"")+"|"+(t.cam||"")}
+ :{id:null,nom:"",type:"",depart:"",cam:"",date:S.view==="planning"?S.pday:"",ch:CH[0]?.id||"",eq:[],dech:"",dechAuto:true,sel:new Set(),ord:[]};S.back=S.view==="planning"?"planning":"tournees";S.tpq="";S.view="tedit"}
 const lectureSeule=()=>{if(COMPTE.acces)return false;toast("Abonnement requis pour modifier les données.",3500);return true};
-const ECRIT=new Set(["bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour"]);
+const ECRIT=new Set(["newType","saveType","archType","bulkDel","yesDel","saveFiche","saveTour","delTour","saveCam","yesDelCam","saveEq","yesDelEq","planOn","launchDay","unprog","saveCh","saveDech","yesDelDech","yesDelCh","impXls","newFiche","newTour","newTourDay","newCam","newEq","newCh","newDech","dup","dupTour"]);
 let confirmer="";const deuxFois=(k,msg)=>{if(confirmer===k){confirmer="";return true}confirmer=k;toast(msg,3500);setTimeout(()=>{if(confirmer===k)confirmer=""},3500);return false};
 document.addEventListener("click",async e=>{
  const nv=e.target.closest("[data-nav]");if(nv){go(()=>{S.view=nv.dataset.nav;S.back=null;S.tfo=false;S.panel=null;if(S.view==="import")S.imp=null});return}
@@ -382,6 +397,7 @@ document.addEventListener("click",async e=>{
  if(COMPTE&&ECRIT.has(a)&&lectureSeule())return;
  if(await actionCompte(a,el))return;
  if(await actionDech(a,el))return;
+ if(await actionActivites(a,el))return;
  switch(a){
   case "selAll":{const rows=ficheRows();el.checked?rows.forEach(f=>S.sel.add(f.id)):rows.forEach(f=>S.sel.delete(f.id));render();break}
   case "clearSel":S.sel.clear();render();break;
@@ -397,6 +413,7 @@ document.addEventListener("click",async e=>{
   case "saveFiche":{readPanel();const f=S.form;if(!f.nom||!f.adr){toast("Il faut au moins un nom et une adresse.");return}
    const ex=G(f.id),moved=!ex||!aPos(f)||ex.adr!==f.adr||ex.cp!==f.cp||ex.ville!==f.ville;
    await enr(async()=>{if(moved){f.lat=null;f.lon=null;await placerFiche(f,true)}if(!f.dech)f.dech=nearestDech(f);
+    if(!f.type_id&&S.view==="tedit"&&S.td&&S.td.type)f.type_id=S.td.type;  // fiche créée depuis une tournée : type de la tournée
     const o={...f};delete o._photo;delete o._texte;delete o._src;await sauver("fiches",o);if(ex)Object.assign(ex,o);else F.unshift(o);
     if(S.view==="tedit"&&S.td){const d=S.td;d.sel.add(o.id);if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date);recalculer()}
     toast(aPos(o)?"Fiche enregistrée":"Fiche enregistrée, adresse introuvable : vérifiez-la",3500);suivanteLue()});break}
@@ -407,7 +424,7 @@ document.addEventListener("click",async e=>{
     if(horsLigne()){ids=ordreCourant(d,sel);trace=[]}  // sans réseau : ordre actuel, itinéraire calculé au retour du réseau
     else if(d.cle!==cle||!trace.length){if(d.manuel)trace=await tracerOrdre(ids,d.dech,d.cam);else{const r=await calculerTournee(sel,d.dech,d.cam);ids=r.ordre;trace=r.trace}}
     let t=d.id&&T(d.id);const neu=!t;if(neu)t={id:uid(),st:{},i:0};
-    const n={...t,imp:null,nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:el.dataset.s==="1"||!!t.envoyee};
+    const n={...t,imp:null,nom:"",type:d.type||"",depart:d.depart||"",gain:gainOrdre(sel,ids,d.dech),cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:el.dataset.s==="1"||!!t.envoyee};
     if(n.envoyee)n.prog="";if(!n.date){n.envoyee=false;n.prog=""}
     n.st={...n.st};Object.keys(n.st).forEach(k=>{if(!seq(n).includes(k))delete n.st[k]});n.i=Math.max(0,Math.min(n.i||0,seq(n).length-1));
     await sauver("tournees",n);if(neu)TOURS.push(n);else Object.assign(t,n);S.view=S.back||"tournees";S.td=null;
@@ -432,7 +449,7 @@ document.addEventListener("click",async e=>{
   case "tfilt":S.tfo=!S.tfo;render();break;
   case "tstat":S.tst=S.tst===el.dataset.v?"":el.dataset.v;render();break;
   case "ftf":S.tf=S.tf===el.dataset.v?"":el.dataset.v;render();break;
-  case "fclear":S.ville=S.tf="";render();break;
+  case "fclear":S.ville=S.tf=S.fty="";render();break;
   case "tclear":S.tch=S.tcam=S.tst="";render();break;
   case "pwk":S.pstart=addDays(S.pstart,+el.dataset.n);render();break;
   case "cal":S.cal=S.cal?null:S.pday.slice(0,7);render();break;
@@ -487,6 +504,9 @@ document.addEventListener("change",async e=>{
  const id=e.target.id,v=e.target.value;
  if(id==="ville"){S.ville=v;render()}
  if(id==="tf"){S.tf=v;render()}
+ if(id==="fty"){S.fty=v;render()}
+ if(id==="td-type"||id==="td-depart"){readTd();render()}
+ if(id==="p-type_id"&&S.panel==="fiche"){readPanel();render()}
  if(id==="tch"){S.tch=v;render()}
  if(id==="tst"){S.tst=v;render()}
  if(id==="tcam"){S.tcam=v;render()}

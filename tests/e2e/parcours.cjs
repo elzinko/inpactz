@@ -140,6 +140,13 @@ const erreurs = [];
   await page.selectOption("#td-eq0", await page.$eval("#td-eq0 option:nth-child(2)", (o) => o.value));
   // Changer de camion relance le calcul (gabarit propre à chaque camion) : attendre la fin.
   await page.waitForFunction(() => !S.td.calc, null, { timeout: 60000 });
+  // Heure de départ : heure de passage à chaque étape, vérification des horaires de la déchetterie à l'heure d'arrivée.
+  await page.fill("#td-depart", "07:30"); await page.dispatchEvent("#td-depart", "change");
+  await page.waitForFunction(() => S.td.depart === "07:30" && document.querySelectorAll(".steps .eta").length === document.querySelectorAll(".steps li").length);
+  const h = await page.evaluate(() => { const l = { nom: "Lieu", horaires: "Mo-Su 09:00-12:00,14:00-18:00" }, d = dateLocale();
+    return [horaireArrivee(l, d, 600, 615), horaireArrivee(l, d, 500, 515), horaireArrivee(l, d, 750, 765), horaireArrivee(l, d, 1100, 1115), horaireArrivee({ nom: "X", horaires: "" }, d, 600, 610),
+      document.querySelector(".steps .eta").textContent]; });
+  if (h[0] !== "" || !/ouvre à 9h : 40 min d'attente/.test(h[1]) || !/rouvre à 14h : 1 h 30 d'attente/.test(h[2]) || !/fermée à cette heure/.test(h[3]) || h[4] !== "" || !/^[78]h/.test(h[5])) erreurs.push("horaires à l'arrivée : " + JSON.stringify(h));
   await page.waitForTimeout(500); await shot("05-tournee-editeur");
   const info = await page.evaluate(() => ({ ord: S.td.ord, routier: (S.td.trace || []).filter((l) => l.route).length, legs: (S.td.trace || []).length, alerte: S.td.alerte || "" }));
   console.log("Tournée :", JSON.stringify(info));
@@ -172,6 +179,40 @@ const erreurs = [];
   await page.fill("#a-depot", ""); await page.type("#a-depot", "rue de champagne", { delay: 10 });
   await page.waitForSelector(".adr-sug li"); await shot("07b-adresse-aidee"); await page.click(".adr-sug li");
   if (!(await page.$eval("#a-lat", (e) => e.value))) erreurs.push("saisie aidée : position non remplie");
+  // Types d'intervention : ajout dans Compte, renommage, archivage, puis choix sur une fiche.
+  await clic('[data-act="newType"]'); await page.fill("#y-nom", "Collecte"); await page.fill("#y-duree", "12");
+  await clic('[data-act="yCoul"][data-c="#1f9d6b"]');
+  // Champs propres au type : un montré au chauffeur, une liste, un rempli par le chauffeur, un réservé au bureau.
+  const champ = async (k, lib, type, qui, extra) => { await clic('[data-act="ycAdd"]'); await page.fill(`#yc-lib-${k}`, lib); await page.selectOption(`#yc-type-${k}`, type);
+    if (extra) await page.fill(extra[0].replace("K", k), extra[1]); await page.selectOption(`#yc-qui-${k}`, qui); };
+  await champ(0, "Volume estimé", "nombre", "voit", ["#yc-unite-K", "m³"]);
+  await champ(1, "Logement", "choix", "voit", ["#yc-opt-K", "Maison, Immeuble, Garage"]);
+  await champ(2, "Enlevé", "nombre", "remplit", ["#yc-unite-K", "m³"]);
+  await champ(3, "Code interne", "texte", "bureau");
+  await shot("07d-type-intervention"); await clic('[data-act="saveType"]');
+  await page.waitForSelector(".panel", { state: "detached" });
+  await clic('[data-act="newType"]'); await page.fill("#y-nom", "Livraison"); await clic('[data-act="saveType"]'); await page.waitForSelector(".panel", { state: "detached" });
+  await clic('[data-act="newType"]'); await page.fill("#y-nom", "Ancien"); await clic('[data-act="saveType"]'); await page.waitForSelector(".panel", { state: "detached" });
+  await page.click('.tyl:has-text("Ancien")'); await clic('[data-act="archType"]'); await page.waitForSelector(".panel", { state: "detached" });
+  await page.click('.tyl:has-text("Livraison")'); await page.fill("#y-nom", "Livraison de bacs"); await clic('[data-act="saveType"]'); await page.waitForSelector(".panel", { state: "detached" });
+  await page.waitForSelector("#types details"); await shot("07e-types-liste");
+  const ty = await page.evaluate(() => ({ n: TYPES.length, arch: TYPES.filter((y) => y.archive).map((y) => y.nom), noms: TYPES.map((y) => y.nom), col: (TYPES.find((y) => y.nom === "Collecte") || {}).couleur, duree: (TYPES.find((y) => y.nom === "Collecte") || {}).duree, base: JSON.parse(localStorage.getItem("fake-db")).types_intervention.length }));
+  const chs = await page.evaluate(() => (TYPES.find((y) => y.nom === "Collecte").champs || []).map((c) => [c.libelle, c.type, c.qui, (c.options || []).join("|"), c.unite || ""].join(":")));
+  if (chs.join() !== "Volume estimé:nombre:voit::m³,Logement:choix:voit:Maison|Immeuble|Garage:,Enlevé:nombre:remplit::m³,Code interne:texte:bureau::") erreurs.push("champs du type : " + JSON.stringify(chs));
+  // Fiche du 1er arrêt de la tournée envoyée : type Collecte et ses champs.
+  const f1 = await page.evaluate(() => TOURS.find((t) => t.envoyee).ids[0]);
+  await clic('.side [data-nav="fiches"]'); await page.click(`tr[data-row="${f1}"]`); await page.waitForSelector("#p-type_id");
+  await page.selectOption("#p-type_id", { label: "Collecte" }); await page.waitForSelector("#champs-fiche");
+  const ids = await page.evaluate(() => Object.fromEntries(TYPES.find((y) => y.nom === "Collecte").champs.map((c) => [c.libelle, c.id])));
+  await page.fill(`#px-${ids["Volume estimé"]}`, "3,5"); await page.selectOption(`#px-${ids["Logement"]}`, "Maison"); await page.fill(`#px-${ids["Code interne"]}`, "SECRET-INTERNE");
+  await shot("07f-fiche-champs"); await clic('[data-act="saveFiche"]'); await page.waitForSelector(".panel", { state: "detached" });
+  const dn = await page.evaluate((id) => JSON.parse(localStorage.getItem("fake-db")).fiches.find((f) => f.id === id), f1);
+  if (!dn.type_id || dn.donnees[ids["Volume estimé"]] !== 3.5 || dn.donnees[ids["Logement"]] !== "Maison") erreurs.push("champs de la fiche non enregistrés : " + JSON.stringify(dn.donnees));
+  // Lecture d'un document : les champs du type sont remplis d'après leurs intitulés.
+  const luC = await page.evaluate(() => champsDepuisTexte("Nom : FLORES\nVolume estimé 3,00\nLogement : maison\nCode interne : AB12", TYPES.find((y) => y.nom === "Collecte").champs));
+  if (luC[ids["Volume estimé"]] !== 3 || luC[ids["Logement"]] !== "Maison" || luC[ids["Code interne"]] !== "AB12") erreurs.push("lecture des champs : " + JSON.stringify(luC));
+  await clic('.side [data-nav="compte"]'); await page.waitForSelector("#types");
+  if (ty.n !== 3 || ty.base !== 3 || ty.arch.join() !== "Ancien" || !ty.noms.includes("Livraison de bacs") || ty.col !== "#1f9d6b" || ty.duree !== 12) erreurs.push("types d'intervention : " + JSON.stringify(ty));
   // Gabarit propre à chaque camion.
   await clic('.side [data-nav="chauffeurs"]'); await clic("[data-cam]"); await page.waitForSelector("#k-hauteur");
   await page.fill("#k-hauteur", "4,1"); await page.selectOption("#k-type", "poids_lourd"); await shot("07c-camion-gabarit"); await clic('[data-act="saveCam"]');
@@ -237,6 +278,21 @@ const erreurs = [];
   await tel.waitForSelector(".tc"); await tel.screenshot({ path: `${SORTIE}/11-chauffeur-tournees.png` });
   await tel.click(".tc"); await tel.waitForSelector(".stepcard"); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/12-chauffeur-etape.png` });
+  // Photo de preuve : réduite, horodatée, envoyée ; visible ensuite au bureau.
+  if (!(await tel.$(".stepcard .mono"))) erreurs.push("chauffeur : heure d'arrivée prévue absente");
+  await tel.setInputFiles("#photoPreuve", path.join(SORTIE, "fiche-photo.png"));
+  await tel.waitForSelector("text=Prise le"); await tel.waitForFunction(() => (localStorage.getItem("ch-photos") || "[]") === "[]", null, { timeout: 10000 }).catch(() => erreurs.push("photo de preuve restée en attente"));
+  await tel.screenshot({ path: `${SORTIE}/12b-chauffeur-photo.png` });
+  const pr = await tel.evaluate(() => { const p = (JSON.parse(localStorage.getItem("fake-db")).preuves || [])[0]; return p && { n: p.image.length, debut: p.image.slice(0, 23), arret: p.arret }; });
+  if (!pr || pr.debut !== "data:image/jpeg;base64," || pr.n > 850000) erreurs.push("photo de preuve non enregistrée : " + JSON.stringify(pr));
+  // Champs du type : montrés au chauffeur (jamais ceux du bureau), et à remplir sur place.
+  const txt = await tel.textContent(".stepcard");
+  if (!/Volume estimé/.test(txt) || !/3,5 m³/.test(txt) || /SECRET-INTERNE|Code interne/.test(txt)) erreurs.push("champs montrés au chauffeur : " + txt.slice(0, 300));
+  await tel.fill(".a-remplir input[type=text]", "2"); await tel.click('[data-act="saveDonnees"]'); await tel.waitForTimeout(400);
+  await tel.screenshot({ path: `${SORTIE}/12c-chauffeur-champs.png`, fullPage: true });
+  const sv = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), y = db.types_intervention.find((x) => x.nom === "Collecte"), c = y.champs.find((x) => x.libelle === "Enlevé");
+    return db.fiches.map((f) => f.donnees && f.donnees[c.id]).filter((v) => v != null); });
+  if (sv.join() !== "2") erreurs.push("saisie du chauffeur non enregistrée : " + JSON.stringify(sv));
   await tel.click('.dock [data-v="ok"]'); await tel.waitForTimeout(400);
   await tel.click('[data-act="mode"][data-m="tout"]'); await tel.waitForTimeout(600);
   await tel.screenshot({ path: `${SORTIE}/13-chauffeur-parcours.png` });
@@ -246,6 +302,15 @@ const erreurs = [];
   await page.reload(); await page.waitForSelector(".pday");
   await clic('.side [data-nav="tournees"]'); await page.waitForSelector("text=En cours");
   await shot("08-tournees-en-cours");
+  await page.click("tr[data-tour]:has-text('En cours')"); await clic('[data-act="voirPreuve"]'); await page.waitForSelector(".preuve-img");
+  await page.waitForTimeout(300); await shot("08b-photo-preuve"); await clic('.panel [data-act="closePanel"]');
+  // Bilan du mois : arrêts faits, photo, totaux des champs « nombre » du type.
+  await clic('.side [data-nav="bilan"]'); await page.waitForSelector(".bstats"); await shot("09-bilan");
+  const bt = await page.textContent("#main");
+  if (!/Photos de preuve/.test(bt) || !/Enlevé : 2 m³/.test(bt) || !/CO2 émis/.test(bt)) erreurs.push("bilan : " + bt.replace(/\s+/g, " ").slice(0, 400));
+  const dl = page.waitForEvent("download"); await clic('[data-act="bilanCsv"]'); const fic = await dl;
+  if (!/^bilan-\d{4}-\d{2}\.csv$/.test(fic.suggestedFilename())) erreurs.push("export du bilan : " + fic.suggestedFilename());
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await shot("09b-bilan-mobile"); await page.setViewportSize({ width: 1280, height: 860 });
   // Vitrine et connexion
   const v = await ctx.newPage(); v.on("pageerror", (e) => erreurs.push("vitrine " + e.message));
   await v.goto("http://localhost:8765/"); await v.screenshot({ path: `${SORTIE}/20-vitrine.png`, fullPage: true });

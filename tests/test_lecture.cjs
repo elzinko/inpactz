@@ -28,4 +28,13 @@ const tab = { tete: ["NOM", "Prénom", "Tél", "Adresse"], corps: [["Blanc", "Hu
 const r = L.lignesVersFiches(tab, ["nom", "prenom", "tel", "adr"]);
 assert.equal(r.length, 1); assert.equal(r[0].tel, "06 00 00 00 14"); assert.equal(r[0].cp, "77590"); assert.equal(r[0].adr, "6 avenue Paul Doumer");
 assert.equal(L.cleTel("+33 6 00 00 00 14"), "0600000014");
+// Fiche à étiquettes avec champs propres au type (texte OCR réel d'une fiche d'enlèvement, parties manuscrites bruitées).
+const ocr = "Nom : FLORES\n\nPrénom : PASCALE\n\nAdresse : 45 BIS RUE DU BOIS BAUDOIN\nCode postal : 77930\n\nVille : CELY EN BIERE\n\nTéléphone : 06 78 54 97 32\n\nDate d'appel : 02/1 2/2026\nDate d'intervention : 02/12/2026\nMatin / Après-midi : Après-midi\nHeure prévue :\n\nN° pièce : ALLO-10130\n\nVolume estimé 3,00\n\nInertes (gravats) : 1000\nN° de carnet :  Ho>\nEspèces :          ie =)\nSIRET 44479663500019 Tél, 01 64 23 35 54";
+const fa = L.ficheDepuisTexte(ocr);
+assert.equal(fa.cp, "77930"); assert.equal(fa.ville, "Cely En Biere"); assert.equal(fa.tel, "06 78 54 97 32"); assert.equal(fa.adr, "45 BIS RUE DU BOIS BAUDOIN");
+const champs = [{ id: "a", libelle: "Date d'appel", type: "date", qui: "bureau" }, { id: "b", libelle: "Date d'intervention", type: "date", qui: "voit" },
+  { id: "c", libelle: "Matin / Après-midi", type: "choix", options: ["Matin", "Après-midi"], qui: "voit" }, { id: "d", libelle: "Heure prévue", type: "heure", qui: "voit" },
+  { id: "e", libelle: "N° pièce", type: "texte", qui: "voit" }, { id: "f", libelle: "Volume estimé", type: "nombre", qui: "voit" },
+  { id: "g", libelle: "Inertes (gravats)", type: "nombre", qui: "remplit" }, { id: "h", libelle: "N° de carnet", type: "texte", qui: "remplit" }];
+assert.deepEqual(L.champsDepuisTexte(ocr, champs), { a: "2026-12-02", b: "2026-12-02", c: "Après-midi", e: "ALLO-10130", f: 3 });
 console.log("lecture : OK");
