@@ -33,7 +33,7 @@ function fiches(){
  return `<div class="head"><div><h2>Fiches clients</h2><p class="lead small">${F.length} fiches. Seul le bureau peut les voir et les modifier.</p></div>
  <div class="row"><label class="btn pri" for="phIn" title="Fiche papier, courrier, bon : lu sur votre appareil">${I.cam}Photo ou PDF</label><label class="btn" for="xlIn" title="Une ligne par client (.xlsx, .xls, .ods, .csv)">${I.xls}Excel</label><button class="btn" data-act="newFiche">${I.plus}Nouvelle fiche</button>
  <input type="file" id="phIn" accept="image/*,application/pdf" multiple hidden><input type="file" id="xlIn" accept=".xlsx,.xls,.ods,.csv" hidden></div></div>
- ${S.lecture?`<div class="card"><span class="vis">${I.clock}${esc(S.lecture)}</span></div>`:""}
+ ${chargeCarte()}${S.lecture?`<div class="card"><span class="vis">${I.clock}${esc(S.lecture)}</span></div>`:""}
  <div class="tool"><div class="search">${I.search}<input type="search" id="q" placeholder="Nom, téléphone, e-mail, adresse, infos…" value="${esc(S.q)}" autocomplete="off"></div>
  <div class="fwrap"><button class="btn ${nf?"on":""}" data-act="tfilt" aria-expanded="${!!S.tfo}">${I.sort}Filtres${nf?`<span class="badge">${nf}</span>`:""}</button>
  ${S.tfo?`<div class="fpop"><label class="f">Commune<select id="ville"><option value="">Toutes</option>${villes.map(v=>`<option ${v===S.ville?"selected":""}>${esc(v)}</option>`).join("")}</select></label>
@@ -123,6 +123,10 @@ function planning(){
   <div class="row"><button class="btn pri" data-act="launchDay">${S.pmode==="now"?`Envoyer ${rdy} tournée${rdy>1?"s":""}`:`Programmer ${rdy} tournée${rdy>1?"s":""}`}</button>${prog.length?`<button class="btn ghost" data-act="unprog">Annuler la programmation</button>`:""}</div>`
   :`<p class="small muted">Toutes les tournées du jour sont envoyées.</p>`}</div>`}`
  :`<p class="small muted">Aucune tournée ce jour.</p><div class="pgrid"><button class="fitem tadd" data-act="newTourDay">${I.plus}<span>Nouvelle tournée ce jour</span></button></div>${unp.length&&!past?`<div class="card"><div class="between"><h3>À planifier</h3><span class="chip">${unp.length}</span></div><ul class="unp">${unp.map(t=>`<li><button class="go" data-tour="${t.id}"><b>${esc(tName(t))}</b><span>${t.ids.length} client${t.ids.length>1?"s":""} · ${nb(km(seq(t)))} km</span></button><button class="btn sm" data-act="planOn" data-id="${t.id}">${I.plus}${fdate(d)}</button></li>`).join("")}</ul></div>`:""}`}`}
+/** Import en cours depuis un autre appareil (ou celui-ci). Sans nouvelle depuis 5 min : import interrompu. */
+const importEnCours=t=>t&&t.imp&&t.imp.etat==="en_cours"&&Date.now()-Date.parse(t.imp.maj||0)<5*60000;
+function importChip(t){if(!t.imp||t.imp.etat!=="en_cours")return"";
+ return importEnCours(t)?`<span class="chip info" title="${esc(t.imp.etape||"")}">Import en cours ${t.imp.fait||0}/${t.imp.total||"?"}</span>`:`<span class="chip warn">Import interrompu</span>`}
 function tournees(){
  const q=S.tq.toLowerCase();
  const rows=TOURS.filter(t=>(!q||(tName(t)+" "+CAMn(t.cam)+" "+equipe(t).join(" ")+" "+t.ids.map(i=>G(i)?fullName(G(i)):"").join(" ")).toLowerCase().includes(q))&&(!S.tch||t.ch===S.tch)&&(!S.tcam||t.cam===S.tcam)&&(!S.tst||statut(t)[0]===S.tst)).sort((a,b)=>(!a.date?-1:!b.date?1:b.date.localeCompare(a.date)));
@@ -136,7 +140,7 @@ function tournees(){
   <div class="between"><button class="btn ghost sm" data-act="tclear" ${nf?"":"disabled"}>Tout effacer</button><button class="btn pri sm" data-act="tfilt">Voir ${rows.length} tournée${rows.length>1?"s":""}</button></div></div>`:""}</div>
  </div>
  ${rows.length?`<div class="tblw"><table class="dt"><thead><tr><th>Date</th><th>Communes</th><th>Camion</th><th>Équipe</th><th>Clients</th><th class="hm">Distance</th><th>Statut</th><th class="hm">Avancement</th></tr></thead>
- <tbody>${rows.map(t=>{const [l,c]=statut(t);return `<tr data-tour="${t.id}"><td class="nw mono small">${fdate(t.date)}</td><td class="lead1"><b>${esc(tName(t))}</b></td><td><span class="chip">${esc(CAMn(t.cam))}</span></td><td>${crewCell(t)}</td><td class="mono">${t.ids.length}<span class="mo"> clients</span></td><td class="hm mono nw">${nb(km(seq(t)))} km</td><td><span class="chip ${c}">${l}</span></td><td class="hm"><div class="bar">${progBar(t)}</div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Aucune tournée ne correspond.</div>`}`}
+ <tbody>${rows.map(t=>{const [l,c]=statut(t);return `<tr data-tour="${t.id}"><td class="nw mono small">${fdate(t.date)}</td><td class="lead1"><b>${esc(tName(t))}</b></td><td><span class="chip">${esc(CAMn(t.cam))}</span></td><td>${crewCell(t)}</td><td class="mono">${t.ids.length}<span class="mo"> clients</span></td><td class="hm mono nw">${nb(km(seq(t)))} km</td><td>${importChip(t)||`<span class="chip ${c}">${l}</span>`}</td><td class="hm"><div class="bar">${progBar(t)}</div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Aucune tournée ne correspond.</div>`}`}
 const busy=(pid,d)=>d.date&&TOURS.find(t=>t.id!==d.id&&t.date===d.date&&(t.ch===pid||(t.eq||[]).includes(pid)));
 const busyCam=(cid,d)=>cid&&d.date&&TOURS.find(t=>t.id!==d.id&&t.date===d.date&&t.cam===cid);
 function tedit(){
@@ -144,7 +148,7 @@ function tedit(){
  const q=S.tpq.toLowerCase();const list=F.filter(f=>!q||(fullName(f)+" "+f.ville+" "+f.adr).toLowerCase().includes(q));
  const other=id=>TOURS.find(t=>t.id!==d.id&&upcoming(t)&&t.ids.includes(id));
  return `<button class="btn ghost sm" style="align-self:flex-start;padding-left:2px" data-nav="${S.back||"tournees"}">← ${S.back==="planning"?"Planning":"Tournées"}</button>
- <div class="head"><h2>${old?esc(tName(old)):"Nouvelle tournée"}</h2>${old?`<span class="chip ${statut(old)[1]}">${statut(old)[0]}</span>`:""}</div>
+ <div class="head"><h2>${old?esc(tName(old)):"Nouvelle tournée"}</h2>${old?importChip(old)||`<span class="chip ${statut(old)[1]}">${statut(old)[0]}</span>`:""}</div>
  <div class="tgrid"><div style="display:flex;flex-direction:column;gap:14px;min-width:0">
   <div class="card">
    <div class="grid2"><label class="f">Jour<input type="date" id="td-date" value="${d.date}"></label><label class="f">Camion<select id="td-cam"><option value="">À choisir</option>${CAM.map(c=>`<option value="${c.id}" ${c.id===d.cam?"selected":""}>${esc(c.nom)} · ${esc(c.desc)}${busyCam(c.id,d)?` (déjà dans « ${esc(tName(busyCam(c.id,d)))} »)`:""}</option>`).join("")}</select></label></div>
@@ -156,7 +160,7 @@ function tedit(){
    ${d.dech&&d.date&&ouvertureJour(D(d.dech),d.date)==="fermée ce jour"?`<span class="vis" style="color:var(--warn)">${I.warn}${esc(D(d.dech).nom)} est fermée le ${fdate(d.date)}.</span>`:""}
    ${sel.length&&proposeDech(sel,d.date)?`<span class="vis">${I.bin}Proposée par les fiches : ${esc(D(proposeDech(sel,d.date)).nom)}${d.dech!==proposeDech(sel,d.date)?` · <button class="btn ghost sm" style="text-decoration:underline;color:var(--sp);min-height:0;padding:0" data-act="useProp">utiliser celle-ci</button>`:""}</span>`:""}</div>
   <div class="card"><div class="between"><h3>Clients</h3><span class="row"><label class="btn sm" for="phTour" title="Chaque document lu devient une fiche, ajoutée à cette tournée">${I.cam}Photo ou PDF</label><input type="file" id="phTour" accept="image/*,application/pdf" multiple hidden><span class="chip sp">${sel.length} choisi${sel.length>1?"s":""}</span></span></div>
-   ${S.lecture?`<span class="vis">${I.clock}${esc(S.lecture)}</span>`:""}
+   ${chargeCarte()}${S.lecture?`<span class="vis">${I.clock}${esc(S.lecture)}</span>`:""}
    <div class="search">${I.search}<input type="search" id="tpq" placeholder="Chercher un client, une commune" value="${esc(S.tpq)}" autocomplete="off"></div>
    <ul class="pick">${list.map(f=>{const o=other(f.id);return `<li><label><input type="checkbox" data-pick="${f.id}" ${d.sel.has(f.id)?"checked":""}><span><b>${esc(fullName(f))}</b><br><span class="small muted">${esc(f.ville)}${o?` · déjà dans « ${esc(tName(o))} » (${esc(CHn(o.ch))})`:""}</span></span></label></li>`}).join("")}</ul></div>
  </div>
@@ -287,35 +291,59 @@ async function placerEnFond(ids){const fs=ids.map(G).filter(f=>f&&!aPos(f));let 
  S.lecture="";if(!S.panel)render();const ko=fs.filter(f=>!aPos(f)).length;if(fs.length)toast(ko?`${fs.length-ko} adresse${fs.length-ko>1?"s":""} placée${fs.length-ko>1?"s":""}, ${ko} introuvable${ko>1?"s":""}`:"Adresses placées sur la carte")}
 
 /* ---------- lecture des photos et PDF ---------- */
-/** pourTour : les fiches lues sont ajoutées à la tournée ouverte dans l'éditeur. */
-async function lireFichiers(files,pourTour){Suivi.evenement("import_documents",{fichiers:files.length,pdf:files.filter(f=>/pdf/i.test(f.type)).length,tournee:!!pourTour});S.view=pourTour&&S.td?"tedit":"fiches";S.imp=null;const lus=[];
- for(const [k,f] of [...files].entries()){const nom=f.name||"photo";const prog=m=>{S.lecture=`Lecture de « ${nom} » (${k+1}/${files.length}) : ${m}…`;render()};
-  try{let pages;
-   if(/pdf$/i.test(f.type)||/\.pdf$/i.test(nom)){prog("PDF");pages=(await textePdf(await f.arrayBuffer(),prog)).pages}
+/** Lit des photos et PDF et enregistre directement les fiches lues (plusieurs à la fois, sans validation une par une).
+ * pourTour : la tournée ouverte est créée en base dès le début, avec un état d'import visible depuis les autres ordinateurs,
+ * et chaque fiche lue la rejoint au fur et à mesure. */
+async function lireFichiers(files,pourTour){files=[...files];const N=files.length;
+ Suivi.evenement("import_documents",{fichiers:N,pdf:files.filter(f=>/pdf/i.test(f.type)).length,tournee:!!pourTour});
+ S.imp=null;const d=pourTour&&S.td?S.td:null;S.view=d?"tedit":"fiches";
+ const ch=S.charge={total:N,k:0,nom:"",etape:"Préparation",sous:0};const maj=(etape,sous)=>{if(etape)ch.etape=etape;if(sous!=null)ch.sous=Math.max(0,Math.min(1,sous));render()};
+ // Tournée créée tout de suite, marquée « import en cours ».
+ let tour=null;
+ const etatImport=fini=>fini?null:{etat:"en_cours",fait:ch.k,total:N,etape:ch.etape,maj:new Date().toISOString()};
+ const poserTour=async fini=>{if(!tour)return;tour.ids=F.filter(f=>d.sel.has(f.id)).map(f=>f.id);tour.dech=d.dech;tour.imp=etatImport(fini);
+  try{await sauver("tournees",tour)}catch(e){console.error(e)}};
+ if(d){try{readTd()}catch(e){}
+  let t=d.id&&T(d.id);if(!t){t={id:uid(),nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids:[],st:{},i:0,trace:[],envoyee:false,prog:""};d.id=t.id;TOURS.push(t)}
+  tour=t;await poserTour(false)}
+ const idx=parTel(),bilan={neuves:0,connues:0,ko:0,incompletes:0,vides:0};
+ for(const [k,f] of files.entries()){const nom=f.name||"photo";ch.k=k;ch.nom=nom;maj("Lecture",0);
+  let pages=[];
+  try{
+   if(/pdf$/i.test(f.type)||/\.pdf$/i.test(nom)){maj("Lecture du PDF",.1);pages=(await textePdf(await f.arrayBuffer(),m=>{const x=/page (\d+)\/(\d+)/.exec(m);maj("Lecture du PDF, "+m,x?.1+.6*(+x[1]-1)/+x[2]:null)})).pages}
    else if(/heic|heif/i.test(f.type)||/\.hei[cf]$/i.test(nom))throw new Error("format HEIC : réglez l'appareil photo en « Le plus compatible » (JPEG)");
-   else{let best=null;for(const r of [0,90,270,180]){prog(r?"OCR, photo tournée":"OCR");const {texte,conf}=await ocrDetail(await imagePourOcr(f,r),prog);
+   else{let best=null;const rot=[0,90,270,180];
+    for(const [j,r] of rot.entries()){const base=j/rot.length*.7;maj(r?"Lecture de la photo (tournée de "+r+"°)":"Lecture de la photo",base);
+     const {texte,conf}=await ocrDetail(await imagePourOcr(f,r),m=>maj(/pr[ée]paration/i.test(m)?"Préparation de la lecture (première fois)":null),x=>maj(null,base+x*.7/rot.length));
      const fi=ficheDepuisTexte(texte),note=conf+15*[fi.tel,fi.adr,fi.cp,fi.nom].filter(Boolean).length;if(!best||note>best.note)best={texte,note};if(fi.adr&&fi.tel&&conf>=65)break}
-    pages=[best.texte]}
-   pages.filter(t=>t&&t.trim().length>10).forEach((t,i)=>lus.push({...blank(),...ficheDepuisTexte(t),_photo:true,_texte:t,_src:nom+(pages.length>1?` page ${i+1}`:"")}))}
-  catch(e){toast(`« ${nom} » : ${e.message}`,4500)}}
- S.lecture="";if(!lus.length){render();toast("Aucune fiche lue dans ces fichiers.");return}
- // Fiches complètes (nom et adresse) : enregistrées d'un coup, comme avant. Même téléphone qu'une fiche existante : on la réutilise.
- // Les autres s'ouvrent ensuite une par une pour être complétées.
- const idx=parTel(),prises=[],neuves=[],aCompleter=[];
- for(const l of lus){const ex=cleTel(l.tel).length>=9&&idx.get(cleTel(l.tel));
-  if(ex){if(!prises.includes(ex))prises.push(ex);continue}
-  if(l.nom&&l.adr){const o={...l};delete o._photo;delete o._texte;delete o._src;neuves.push(o);prises.push(o);idx.set(cleTel(o.tel)||o.id,o)}else aCompleter.push(l)}
- if(neuves.length){let n=0;const ok=await enr(async()=>{for(const o of neuves){S.lecture=`Placement des adresses sur la carte… ${++n}/${neuves.length}`;render();await placerFiche(o,true);o.dech=nearestDech(o)}
-   S.lecture="";await sauverPlusieurs("fiches",neuves);F.unshift(...neuves)});S.lecture="";if(!ok)return}
- if(S.view==="tedit"&&S.td&&prises.length){const d=S.td;prises.forEach(f=>d.sel.add(f.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date);recalculer()}
- const ko=neuves.filter(o=>!aPos(o)).length,parts=[];
- if(neuves.length)parts.push(`${neuves.length} fiche${neuves.length>1?"s":""} enregistrée${neuves.length>1?"s":""}`);
- if(prises.length>neuves.length)parts.push(`${prises.length-neuves.length} déjà connue${prises.length-neuves.length>1?"s":""}`);
- if(ko)parts.push(`${ko} adresse${ko>1?"s":""} introuvable${ko>1?"s":""}`);
- if(aCompleter.length)parts.push(`${aCompleter.length} à compléter`);
- if(parts.length)toast(parts.join(", ")+".",5000);
- if(aCompleter.length){S.file=aCompleter.slice(1);S.form=aCompleter[0];S.panel="fiche";S.confirm=false}
- render()}
+    pages=[best.texte]}}
+  catch(e){toast(`« ${nom} » : ${e.message}`,4500)}
+  const lus=pages.filter(t=>t&&t.trim().length>10).map(t=>({...blank(),...ficheDepuisTexte(t)}));
+  if(!lus.length)bilan.vides++;
+  // Fiches : réutilise une fiche connue (même téléphone), sinon l'enregistre, même incomplète (à corriger ensuite dans la liste).
+  const prises=[],neuves=[];
+  for(const l of lus){const cle=cleTel(l.tel),ex=cle.length>=9&&idx.get(cle);
+   if(ex){if(!prises.includes(ex)){prises.push(ex);bilan.connues++}continue}
+   if(!l.nom)l.nom=l.ville?"À compléter ("+l.ville+")":"À compléter";
+   neuves.push(l);prises.push(l);if(cle.length>=9)idx.set(cle,l)}
+  for(const [j,o] of neuves.entries()){maj(`Placement sur la carte${neuves.length>1?` (${j+1}/${neuves.length})`:""}`,.75+.2*j/neuves.length);
+   if(o.adr||o.ville)await placerFiche(o,true);if(aPos(o))o.dech=nearestDech(o);else bilan.ko++;if(!o.adr)bilan.incompletes++}
+  if(neuves.length){maj("Enregistrement",.97);try{await sauverPlusieurs("fiches",neuves);F.unshift(...neuves);bilan.neuves+=neuves.length}catch(e){toast(messageErreur(e),4500)}}
+  if(d&&prises.length){prises.forEach(x=>d.sel.add(x.id));if(d.dechAuto)d.dech=proposeDech([...d.sel],d.date)}
+  ch.k=k+1;maj("Fichier lu",0);if(tour)await poserTour(false)}
+ S.charge=null;
+ if(d){recalculer();await poserTour(true)}
+ const parts=[];
+ if(bilan.neuves)parts.push(`${bilan.neuves} fiche${bilan.neuves>1?"s":""} enregistrée${bilan.neuves>1?"s":""}`);
+ if(bilan.connues)parts.push(`${bilan.connues} déjà connue${bilan.connues>1?"s":""}`);
+ if(bilan.ko)parts.push(`${bilan.ko} adresse${bilan.ko>1?"s":""} à vérifier`);
+ if(bilan.vides)parts.push(`${bilan.vides} fichier${bilan.vides>1?"s":""} sans texte lisible`);
+ toast(parts.length?parts.join(", ")+".":"Aucune fiche lue dans ces fichiers.",5000);render()}
+/** Carte de progression de l'import : fichier en cours, étape, barre globale. */
+function chargeCarte(){const c=S.charge;if(!c)return"";const pc=Math.round(100*Math.min(1,(c.k+c.sous)/c.total));
+ return `<div class="card charge" role="status" aria-live="polite"><div class="between"><b>Import ${Math.min(c.k+1,c.total)}/${c.total}${c.nom?` · ${esc(c.nom)}`:""}</b><span class="mono small">${pc} %</span></div>
+ <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}"><i style="width:${pc}%"></i></div>
+ <span class="vis small">${I.clock}${esc(c.etape)}…</span></div>`}
 function suivanteLue(){if(S.file.length){S.form=S.file.shift();S.panel="fiche";S.confirm=false}else S.panel=null}
 
 /* ---------- actions ---------- */
@@ -368,7 +396,7 @@ document.addEventListener("click",async e=>{
    await enr(async()=>{let trace=d.trace||[];
     if(d.cle!==cle||!trace.length){if(d.manuel)trace=await tracerOrdre(ids,d.dech,d.cam);else{const r=await calculerTournee(sel,d.dech,d.cam);ids=r.ordre;trace=r.trace}}
     let t=d.id&&T(d.id);const neu=!t;if(neu)t={id:uid(),st:{},i:0};
-    const n={...t,nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:el.dataset.s==="1"||!!t.envoyee};
+    const n={...t,imp:null,nom:"",cam:d.cam,date:d.date,ch:d.ch,eq:d.eq,dech:d.dech,ids,trace,envoyee:el.dataset.s==="1"||!!t.envoyee};
     if(n.envoyee)n.prog="";if(!n.date){n.envoyee=false;n.prog=""}
     n.st={...n.st};Object.keys(n.st).forEach(k=>{if(!seq(n).includes(k))delete n.st[k]});n.i=Math.max(0,Math.min(n.i||0,seq(n).length-1));
     await sauver("tournees",n);if(neu)TOURS.push(n);else Object.assign(t,n);S.view=S.back||"tournees";S.td=null;
@@ -468,4 +496,8 @@ document.addEventListener("change",async e=>{
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.panel){S.panel=null;render()}});
 document.addEventListener("visibilitychange",async()=>{if(document.visibilityState!=="visible"||!COMPTE||S.panel||S.view==="tedit"||S.busy)return;TODAY=dateLocale();await recharger();render()});
-setInterval(async()=>{if(document.visibilityState==="visible"&&COMPTE&&!S.panel&&S.view==="planning"&&!S.busy){await recharger();render()}},60000);
+// Rafraîchit le planning et la liste des tournées ; toutes les 5 s quand une tournée est en cours d'import sur un autre appareil.
+let tic=0;setInterval(async()=>{tic++;if(document.visibilityState!=="visible"||!COMPTE||S.panel||S.busy||S.charge)return;
+ const vue=S.view==="planning"||S.view==="tournees",suivi=TOURS.some(importEnCours)&&(vue||(S.view==="tedit"&&S.td&&importEnCours(T(S.td.id))));
+ if(!(suivi||(vue&&tic%12===0)))return;
+ if(S.view==="tedit"){const t=T(S.td.id);await recharger();const n=T(S.td.id);if(n&&t&&n.ids.join()!==t.ids.join()){n.ids.forEach(i=>S.td.sel.add(i));recalculer()}}else await recharger();render()},5000);

@@ -147,3 +147,6 @@ table.dt{border-collapse:collapse;width:100%;font-size:.9rem}
 .panel.clair{width:min(540px,100%);box-shadow:-8px 0 24px #0002}
 @media (min-width:1200px){body[data-panel="clair"] #main{padding-right:556px}}
 #dChercheF{flex-wrap:nowrap}#dChercheF input{flex:1;min-width:0;width:auto}
+.charge{gap:8px}
+.pbar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}

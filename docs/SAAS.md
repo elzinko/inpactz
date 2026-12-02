@@ -102,3 +102,11 @@ node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur, exp
 - **Saisie aidée des adresses** : `<input data-adr>` propose des adresses (API Adresse / Géoplateforme, sans clé) pour le dépôt, les fiches et les déchetteries.
 - **Horaires des déchetteries** : saisis jour par jour (deux créneaux), stockés dans `dechetteries.horaires` au format OpenStreetMap `opening_hours` (ex. `Mo-Fr 09:00-12:00,14:00-18:00; Sa 09:00-12:00`). Un texte libre non reconnu reste affiché tel quel. L'éditeur de tournée signale une déchetterie fermée le jour choisi et en propose une ouverte.
 - **Recherche d'un lieu par son nom** (fiche déchetterie) : Photon (photon.komoot.io, données OpenStreetMap, sans clé).
+
+## Import d'une tournée depuis des photos ou PDF
+
+Dans l'écran d'une tournée, « Photo ou PDF » accepte plusieurs fichiers. La tournée est enregistrée en base dès le début
+(colonne `tournees.import`, migration 0010) avec un état `{etat:"en_cours",fait,total,etape,maj}` mis à jour après chaque fichier :
+les autres ordinateurs la voient « Import en cours 3/8 » (rafraîchissement toutes les 5 s tant qu'un import tourne). Sans nouvelle
+depuis 5 min, elle apparaît « Import interrompu ». Chaque fiche lue est enregistrée directement (même incomplète, nommée « À compléter »),
+une fiche connue (même téléphone) est réutilisée. Sans la colonne, la tournée s'enregistre quand même, sans état d'import.

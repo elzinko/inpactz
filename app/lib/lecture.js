@@ -3,9 +3,11 @@
 const _scripts={};
 function chargerScript(src){return _scripts[src]||(_scripts[src]=new Promise((ok,ko)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{delete _scripts[src];ko(new Error("chargement impossible ("+src+")"))};document.head.appendChild(s)}))}
 let ocrWorker = null;
+let ocrAvance = null; // reçoit l'avancement de la reconnaissance (0 à 1) de l'image en cours
 async function ocr(image, progression) { return (await ocrDetail(image, progression)).texte; }
 /** Texte lu + confiance moyenne de Tesseract (0-100). Une photo à l'envers ou de travers donne une confiance basse. */
-async function ocrDetail(image, progression = () => {}) {
+async function ocrDetail(image, progression = () => {}, avance = null) {
+  ocrAvance = avance;
   if (!ocrWorker) {
     progression("préparation de l'OCR");
     await chargerScript("/vendor/tesseract/tesseract.min.js");
@@ -15,6 +17,7 @@ async function ocrDetail(image, progression = () => {}) {
       langPath: new URL("/vendor/tesseract/lang/", location.href).href,
       gzip: false,
       cacheMethod: "none",
+      logger: (m) => { if (ocrAvance && m && m.status === "recognizing text" && typeof m.progress === "number") ocrAvance(m.progress); },
     });
     await ocrWorker.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1" });
   }

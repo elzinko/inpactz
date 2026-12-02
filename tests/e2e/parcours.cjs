@@ -82,14 +82,17 @@ const erreurs = [];
   await clic('.side [data-nav="fiches"]');
   await page.setInputFiles("#phIn", path.join(SORTIE, "fiche-photo.png"));
   // Fiche complète : enregistrée directement, sans validation une par une.
-  await page.waitForFunction(() => F.some((f) => /garnier/i.test(f.nom)) && !S.busy && !S.lecture, null, { timeout: 120000 });
+  await page.waitForFunction(() => F.some((f) => /garnier/i.test(f.nom)) && !S.busy && !S.charge, null, { timeout: 120000 });
   const lu = await page.evaluate(() => { const f = F.find((x) => /garnier/i.test(x.nom)); return { nom: f.nom, prenom: f.prenom, tel: f.tel, adr: f.adr, cp: f.cp, ville: f.ville, pos: aPos(f) }; });
   console.log("OCR :", JSON.stringify(lu));
   if (await page.$(".panel")) erreurs.push("fiche photo complète : panneau ouvert au lieu d'un enregistrement direct");
   await shot("09-fiche-photo");
   // Tournée importée depuis des fiches photo : chaque fiche lue rejoint la nouvelle tournée.
   await clic('.side [data-nav="tournees"]'); await clic('[data-act="newTour"]'); await page.setInputFiles("#phTour", path.join(SORTIE, "fiche-photo.png"));
-  await page.waitForFunction(() => S.view === "tedit" && S.td && S.td.sel.size > 0 && !S.busy && !S.lecture, null, { timeout: 120000 });
+  await page.waitForSelector(".charge .pbar", { timeout: 30000 }); await shot("09a-import-progression");
+  await page.waitForFunction(() => S.view === "tedit" && S.td && S.td.sel.size > 0 && !S.busy && !S.charge, null, { timeout: 120000 });
+  const tImp = await page.evaluate(() => { const t = T(S.td.id); return t && { ids: t.ids.length, imp: t.imp }; });
+  if (!tImp || tImp.ids !== 1 || tImp.imp !== null) erreurs.push("tournée créée pendant l'import : " + JSON.stringify(tImp));
   const nGarnier = await page.evaluate(() => F.filter((f) => /garnier/i.test(f.nom)).length);
   if (nGarnier !== 1) erreurs.push("fiche déjà connue (même téléphone) recréée : " + nGarnier);
   const imp = await page.evaluate(() => ({ vue: S.view, n: S.td && S.td.sel.size }));
