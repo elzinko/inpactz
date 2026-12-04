@@ -75,7 +75,7 @@ Onglet **Compte** de l'espace bureau, sans passer par un e-mail ni un formulaire
 
 - **Rôles** : responsable de traitement pour les comptes, l'abonnement et la mesure d'audience ; **sous-traitant** pour les fiches clients, chauffeurs et équipiers (clause article 28 dans `cgv.html#sous-traitance`).
 - **Droits dans l'appli** (onglet Compte) : export complet Excel et JSON (accès, portabilité), suppression de l'entreprise par le propriétaire (arrête l'abonnement Stripe tout de suite, efface toutes les données en cascade puis le compte), suppression de son propre compte par un administrateur, choix des cookies.
-- **Limite de chauffeurs** (`0006_limite_chauffeurs.sql`) : 5 chauffeurs au plus par entreprise (`limite_chauffeurs()`, déclencheur `chauffeur_limite`) ; au-delà, seuls les 5 premiers créés peuvent se connecter (`chauffeur_actif()`). Pas de formule gratuite : essai de 14 jours puis abonnement (accès offert possible).
+- **Limite de chauffeurs** (`0006_limite_chauffeurs.sql`) : 5 chauffeurs au plus par entreprise (`limite_chauffeurs()`, déclencheur `chauffeur_limite`) ; au-delà, seuls les 5 premiers créés peuvent se connecter (`chauffeur_actif()`). Même règle pour les camions (`0007_limite_camions.sql` : `limite_camions()`, déclencheur `camion_limite`, 5 au plus). Les valeurs ne sont pas dans le code (`0008_limites_reglables.sql`) : défaut dans la table `reglages` (`max_chauffeurs`, `max_camions`), exception possible par entreprise (colonnes `entreprises.max_chauffeurs` / `max_camions`, vides = défaut). Se modifient dans Supabase › Table Editor, sans redéploiement ; l'appli lit la limite via `mon_compte()`. Pas de formule gratuite : essai de 14 jours puis abonnement (accès offert possible).
 - **Conservation** (`0004_rgpd.sql`, `purger_donnees()` chaque nuit par pg_cron) : entreprise sans accès depuis 6 mois effacée (jamais un accès offert), compte orphelin inactif depuis 6 mois effacé, sessions chauffeur et invitations expirées effacées. Les factures restent chez Stripe (10 ans).
 - **Minimisation** : notes internes et e-mails des clients jamais envoyés aux chauffeurs ; seules les positions partent vers le routage ; documents lus dans le navigateur.
 - **Sans tiers inutile** : polices auto-hébergées (`app/vendor/fonts`), plus d'appel à Google Fonts.
@@ -97,3 +97,74 @@ node tests/test_lecture.cjs           # lecture des fiches et import Excel
 tests/sql/run.sh                      # migrations, règles d'accès et purge RGPD sur un Postgres local
 node tests/e2e/parcours.cjs           # parcours complet bureau + chauffeur, export, suppression, bandeau cookies (Chromium, base simulée)
 ```
+- **Gabarit par camion** (`0009_gabarit_camion.sql`) : colonne `camions.vehicule` (type, hauteur, largeur, longueur, poids), réglée dans la fiche du camion ; l'itinéraire d'une tournée utilise le gabarit de son camion (à défaut, l'ancien gabarit du compte).
+- **Déchetteries** : import d'un tableau (Excel/CSV) depuis l'onglet Déchetteries, ou choix sur la carte parmi les déchetteries OpenStreetMap (Overpass, `amenity=recycling` + `recycling_type=centre`) autour du dépôt, sans clé.
+- **Saisie aidée des adresses** : `<input data-adr>` propose des adresses (API Adresse / Géoplateforme, sans clé) pour le dépôt, les fiches et les déchetteries.
+- **Horaires des déchetteries** : saisis jour par jour (deux créneaux), stockés dans `dechetteries.horaires` au format OpenStreetMap `opening_hours` (ex. `Mo-Fr 09:00-12:00,14:00-18:00; Sa 09:00-12:00`). Un texte libre non reconnu reste affiché tel quel. L'éditeur de tournée signale une déchetterie fermée le jour choisi et en propose une ouverte.
+- **Recherche d'un lieu par son nom** (fiche déchetterie) : Photon (photon.komoot.io, données OpenStreetMap, sans clé).
+
+## Import d'une tournée depuis des photos ou PDF
+
+Dans l'écran d'une tournée, « Photo ou PDF » accepte plusieurs fichiers. La tournée est enregistrée en base dès le début
+(colonne `tournees.import`, migration 0010) avec un état `{etat:"en_cours",fait,total,etape,maj}` mis à jour après chaque fichier :
+les autres ordinateurs la voient « Import en cours 3/8 » (rafraîchissement toutes les 5 s tant qu'un import tourne). Sans nouvelle
+depuis 5 min, elle apparaît « Import interrompu ». Chaque fiche lue est enregistrée directement (même incomplète, nommée « À compléter »),
+une fiche connue (même téléphone) est réutilisée. Sans la colonne, la tournée s'enregistre quand même, sans état d'import.
+
+### Import en deux temps (migration 0011)
+
+Le téléphone n'a plus besoin de rester ouvert pendant la lecture. Il envoie les photos (redimensionnées à 2 600 px, JPEG)
+dans le stockage privé `imports/<entreprise>/<tournée>/…` et ajoute une ligne par fichier dans `import_fichiers`.
+Tout Itinerez ouvert de l'entreprise (toutes les 30 s, et au retour sur la page) réserve un fichier avec `prendre_fichier`
+(un seul lecteur à la fois, repris après 3 min si le lecteur s'arrête, 3 essais au plus), le lit dans le navigateur,
+enregistre les fiches et appelle `fichier_lu`, qui ajoute les fiches à la tournée et met à jour `tournees.import`.
+Le fichier est supprimé du stockage une fois lu. La lecture ne se fait pas côté serveur : les fonctions Supabase
+sont limitées à 2 s de calcul, trop peu pour l'OCR d'une photo. Pendant l'envoi et la lecture, l'écran reste allumé (Wake Lock).
+Sans la migration 0011, l'import se fait entièrement sur l'appareil, comme avant.
+
+### Hors connexion
+
+L'espace bureau garde les dernières données chargées sur l'appareil (`localStorage` « itz-cache ») et s'ouvre sans réseau.
+Sans réseau, l'import d'une tournée lit les photos sur l'appareil (outils OCR, PDF et calcul de tournée mis en cache par le
+service worker, cache « itinerez-lecture-v1 » à renommer si ces fichiers changent). Fiches et tournées enregistrées attendent dans
+« itz-attente » et partent au retour du réseau (`synchroniser`, à l'événement `online`, au chargement et toutes les 30 s) : les
+adresses sont placées sur la carte à ce moment-là. Avec du réseau, les photos passent par la file partagée (migration 0011) ;
+si le réseau tombe pendant l'envoi, les fichiers restants sont lus sur l'appareil. Les autres modifications (chauffeurs, camions,
+suppressions…) demandent le réseau.
+
+## Types d'intervention, horaires, photos de preuve, bilan (migration 0012)
+
+- **Types d'intervention** (Compte > Types d'intervention) : nom, couleur, durée sur place, champs propres au type. Un type archivé n'est plus proposé mais reste sur les fiches et tournées existantes. Chaque champ a une nature (texte, texte long, nombre avec unité, date, heure, case, choix, plusieurs choix, téléphone, e-mail) et un « qui » : `bureau` (jamais envoyé au chauffeur), `voit` (montré au chauffeur), `remplit` (saisi par le chauffeur sur place, fonction `chauffeur_donnees`, qui n'accepte que ces champs). Valeurs dans `fiches.donnees` (jsonb).
+- **Lecture des photos** : les champs `bureau` et `voit` sont remplis d'après leur intitulé (ou les « autres intitulés » de l'éditeur). Les champs `remplit` et les cases ne sont pas lus (manuscrits, peu fiables). Une fiche déjà connue (même téléphone) est complétée.
+- **Heure de départ** (`tournees.depart`) : heure de passage prévue à chaque étape (trajets + durée sur place du type, 15 min à la déchetterie), alerte si la déchetterie est fermée à l'heure d'arrivée prévue (éditeur et Planning).
+- **Ordre des étapes** : glisser-déposer par la poignée ⠿ (souris et doigt), flèches, bouton « Remettre en ordre » qui relance le calcul.
+- **Photos de preuve** : prises par le chauffeur à une étape, réduites (≤ 1280 px, JPEG) et horodatées sur l'image, envoyées par `chauffeur_preuve` (table `preuves`, une par arrêt). Hors réseau, elles attendent sur le téléphone.
+- **Bilan** (menu Bilan) : par mois, tournées, arrêts faits, km, temps, CO2 estimé (0,27 kg/km utilitaire, 0,75 kg/km porteur), km économisés par l'ordre calculé (`tournees.gain_km`, comparé à l'ordre de saisie, à vol d'oiseau), photos, totaux des champs « nombre » par type ; export CSV.
+- Script à passer dans Supabase : `types_photos_bilan.sql` (= migration 0012 + types du client test, `supabase/client_test_types.sql`). Tant qu'il n'est pas passé, l'appli fonctionne sans ces nouveautés (colonnes absentes retirées à l'enregistrement).
+
+### Tournées types (colonne `tournees.modele`, migration 0012)
+
+Une tournée type est une ligne de `tournees` dont `modele` porte le nom (jamais datée, jamais envoyée : le chauffeur ne la voit pas).
+Elle se crée depuis une tournée (« En faire une tournée type ») ou depuis la carte « Tournées types » de la page Tournées.
+« Lancer » ouvre une tournée neuve avec les mêmes clients, ordre, camion, équipe, déchetterie, type et heure de départ ; depuis le Planning, elle est déjà datée du jour affiché.
+Sur une fiche, le type se choisit en un clic ; dans l'éditeur de tournée, les clients se filtrent par type et « Ajouter les N clients affichés » les coche tous.
+
+### Heures réelles et bilan par période (colonnes `tournees.parti_le`, `rentre_le`, migration 0012)
+
+Le chauffeur pointe « Je pars » (noté tout seul à la 1re étape traitée s'il l'oublie) et « Je suis rentré » à la fin du parcours, via `chauffeur_pointer` (heure du téléphone, jamais dans le futur, au plus 2 jours en arrière ; hors réseau, le pointage attend dans `ch-pointages`).
+Le bilan se lit par mois ou par semaine, par chauffeur, par camion et par type : le temps d'une tournée est réel quand départ et retour sont pointés, sinon estimé d'après l'itinéraire. Les kilomètres restent ceux de l'itinéraire calculé (pas de suivi GPS).
+
+### Compteur du camion et étapes sautées (colonnes `tournees.km_depart`, `km_retour`, `motifs`, migration 0012)
+
+Le chauffeur relève le compteur au départ (le dernier compteur connu du camion est proposé) et au retour ; celui du retour ne peut pas être inférieur à celui du départ (vérifié sur le téléphone et dans `chauffeur_pointer`). Le bilan prend ces kilomètres quand ils existent.
+« Je n'y vais pas » marque l'étape `saute` (motif facultatif dans `motifs`, via `chauffeur_marquer(..., p_motif)`), passe à l'étape suivante non traitée et retire ses kilomètres et son temps de l'estimation (`seqFaite`). Toucher « Fait » ou « Pas fait » ensuite la reprend.
+
+### Fiche de synthèse (colonne `tournees.remarque`, migration 0012)
+
+Chaque champ « nombre » d'un type peut être rangé dans une catégorie (ex. Incinérables, Gravats et inertes, Végétaux, Métaux) : la fiche de synthèse additionne ces champs sur les arrêts faits, par catégorie, et les autres champs « nombre » remplis par le chauffeur (ex. montants encaissés). Le chauffeur la montre à la déchetterie et y écrit une remarque (`chauffeur_remarque`) ; le bureau en a une version imprimable (détail des interventions, horaires, km, équipe, étapes pas faites ou sautées avec motif).
+Le compteur proposé au départ est le dernier relevé du camion ; un relevé plus bas est accepté après confirmation, et le compteur de départ peut être corrigé tant que le retour n'est pas pointé.
+
+### Saisies par passage et déchets par client (migration 0013)
+
+Les champs « remplit » (volumes, paiement…) sont gardés dans la tournée (`tournees.saisies` : `{fiche: {champ: valeur}}`), plus sur la fiche : chaque passage garde ses valeurs, visibles dans l'historique de la fiche et corrigeables au bureau (bouton des saisies sur chaque étape d'une tournée envoyée). La fiche ne garde que les champs du bureau et ceux montrés au chauffeur.
+« Volumes de déchets » dans l'éditeur de type ajoute un champ m³ par catégorie. Le Bilan liste les fiches d'intervention de la période, par type : export Excel avec en-têtes (une ligne par intervention : date, équipe, client, chaque champ du type, statut, photo, remarque) et version imprimable (une page par fiche, PDF possible), pour les renvoyer au syndicat de collecte.

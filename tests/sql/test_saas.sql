@@ -42,6 +42,28 @@ select essai(format('insert into chauffeurs (entreprise_id, nom, code) values (%
 \if :ok_ch6 \else \echo 'ÉCHEC : sixième chauffeur accepté' \quit \endif
 select (mon_compte()->>'limite_chauffeurs')::int = 5 as ok_limite \gset
 \if :ok_limite \else \echo 'ÉCHEC limite dans mon_compte' \quit \endif
+-- 5 camions au plus.
+insert into camions (entreprise_id, nom) select :'ea', 'Cam' || i from generate_series(1, 5 - (select count(*) from camions where entreprise_id = :'ea')::int) i;
+select essai(format('insert into camions (entreprise_id, nom) values (%L, ''Six'')', :'ea')) = 'P0001' as ok_cam6 \gset
+\if :ok_cam6 \else \echo 'ÉCHEC : sixième camion accepté' \quit \endif
+select (mon_compte()->>'limite_camions')::int = 5 and (select count(*) from camions where entreprise_id = :'ea') = 5 as ok_limite_cam \gset
+\if :ok_limite_cam \else \echo 'ÉCHEC limite camions' \quit \endif
+-- Limites réglables sans code : réglage général, puis exception pour une entreprise.
+reset role;
+update reglages set valeur = 6 where cle = 'max_camions';
+set role authenticated;
+select essai(format('insert into camions (entreprise_id, nom) values (%L, ''Six'')', :'ea')) = 'ok' and (mon_compte()->>'limite_camions')::int = 6 as ok_reglage \gset
+\if :ok_reglage \else \echo 'ÉCHEC réglage max_camions' \quit \endif
+reset role;
+update entreprises set max_chauffeurs = 2 where id = :'ea';
+set role authenticated;
+select (mon_compte()->>'limite_chauffeurs')::int = 2 and essai('select count(*) from reglages') <> 'ok' as ok_exception \gset
+\if :ok_exception \else \echo 'ÉCHEC exception par entreprise ou réglages lisibles' \quit \endif
+reset role;
+update entreprises set max_chauffeurs = null where id = :'ea';
+update reglages set valeur = 5 where cle = 'max_camions';
+delete from camions where entreprise_id = :'ea' and nom = 'Six';
+set role authenticated;
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
 
 -- Code d'accès offert (entreprise créée à la main, comme pour un client à qui on offre l'accès).
@@ -79,6 +101,52 @@ select chauffeur_tournees(:'jeton')->'tournees'->0->'arrets'->0->>'nom' = 'Marti
 \if :ok_ordre \else \echo 'ÉCHEC ordre' \quit \endif
 select chauffeur_marquer(:'jeton', :'t1', :'f1', 'ok', 1)->>:'f1' = 'ok' as ok_marq \gset
 \if :ok_marq \else \echo 'ÉCHEC marquage' \quit \endif
+-- Photo de preuve : sur un arrêt de sa tournée seulement, horodatée, visible dans chauffeur_tournees.
+select chauffeur_preuve(:'jeton', :'t1', :'f1', 'data:image/jpeg;base64,AAAA', now() - interval '1 hour') < now() as ok_preuve \gset
+\if :ok_preuve \else \echo 'ÉCHEC photo de preuve' \quit \endif
+select essai(format('select chauffeur_preuve(%L, %L, %L, ''data:image/jpeg;base64,AAAA'')', :'jeton', :'t1', gen_random_uuid())) <> 'ok' as ok_preuve_arret \gset
+\if :ok_preuve_arret \else \echo 'ÉCHEC photo sur un arrêt inconnu' \quit \endif
+select essai(format('select chauffeur_marquer(%L, %L, ''x'', ''ok'')', :'jeton', :'t1')) <> 'ok' as ok_marq_inconnu \gset
+\if :ok_marq_inconnu \else \echo 'ÉCHEC marquage d''un arrêt inconnu' \quit \endif
+select essai(format('select chauffeur_preuve(%L, %L, %L, ''data:text/html;base64,AAAA'')', :'jeton', :'t1', :'f1')) <> 'ok' as ok_preuve_type \gset
+\if :ok_preuve_type \else \echo 'ÉCHEC photo non JPEG acceptée' \quit \endif
+select chauffeur_tournees(:'jeton')->'tournees'->0->'preuves' ? :'f1' as ok_preuve_vue \gset
+\if :ok_preuve_vue \else \echo 'ÉCHEC photo absente côté chauffeur' \quit \endif
+-- Départ et retour au dépôt pointés par le chauffeur : heure jamais dans le futur, effaçable, et pointage inconnu refusé.
+select (chauffeur_pointer(:'jeton', :'t1', 'depart', now() - interval '3 hours')->>'parti_le')::timestamptz < now()
+   and (chauffeur_pointer(:'jeton', :'t1', 'retour', now() + interval '5 hours')->>'rentre_le')::timestamptz <= now() as ok_pointage \gset
+\if :ok_pointage \else \echo 'ÉCHEC pointage départ et retour' \quit \endif
+reset role;
+update tournees set camion_id = (select id from camions where entreprise_id = :'ea' limit 1) where id = :'t1';
+set role anon;
+-- Compteur du camion : celui du retour jamais inférieur au départ, proposé ensuite comme dernier compteur connu.
+select (chauffeur_pointer(:'jeton', :'t1', 'depart', now() - interval '3 hours', 120000)->>'km_depart')::int = 120000 as ok_cpt \gset
+\if :ok_cpt \else \echo 'ÉCHEC compteur au départ' \quit \endif
+select essai(format('select chauffeur_pointer(%L, %L, ''retour'', now(), 119000)', :'jeton', :'t1')) <> 'ok' as ok_cpt_refus \gset
+\if :ok_cpt_refus \else \echo 'ÉCHEC compteur de retour inférieur accepté' \quit \endif
+select (chauffeur_pointer(:'jeton', :'t1', 'retour', now(), 120065)->>'km_retour')::int = 120065 as x \gset
+select (chauffeur_tournees(:'jeton')->'tournees'->0->'camion'->>'compteur')::int = 120065 and :'x' as ok_cpt_retour \gset
+\if :ok_cpt_retour \else \echo 'ÉCHEC compteur au retour ou dernier compteur connu' \quit \endif
+-- Remarque de fin de tournée (fiche de synthèse).
+select chauffeur_remarque(:'jeton', :'t1', '  Benne pleine  ') = 'Benne pleine' as x \gset
+select :'x' and chauffeur_tournees(:'jeton')->'tournees'->0->>'remarque' = 'Benne pleine' as ok_remarque \gset
+\if :ok_remarque \else \echo 'ÉCHEC remarque du chauffeur' \quit \endif
+-- Étape sautée (« je n'y vais pas ») avec motif ; le motif disparaît si l'étape est finalement faite.
+select chauffeur_marquer(:'jeton', :'t1', :'f1', 'saute', null, 'Route barrée')->>:'f1' = 'saute' as x \gset
+select :'x' and chauffeur_tournees(:'jeton')->'tournees'->0->'motifs'->>:'f1' = 'Route barrée' as ok_saute \gset
+\if :ok_saute \else \echo 'ÉCHEC étape sautée' \quit \endif
+select chauffeur_marquer(:'jeton', :'t1', :'f1', 'ok', 1)->>:'f1' = 'ok' as x \gset
+select :'x' and not (chauffeur_tournees(:'jeton')->'tournees'->0->'motifs' ? :'f1') as ok_saute_reprise \gset
+\if :ok_saute_reprise \else \echo 'ÉCHEC reprise d''une étape sautée' \quit \endif
+select chauffeur_tournees(:'jeton')->'tournees'->0->>'rentre_le' is not null as ok_pointage_vu \gset
+\if :ok_pointage_vu \else \echo 'ÉCHEC pointage absent côté chauffeur' \quit \endif
+select chauffeur_pointer(:'jeton', :'t1', 'retour', null)->>'rentre_le' is null as ok_pointage_efface \gset
+\if :ok_pointage_efface \else \echo 'ÉCHEC annulation du retour' \quit \endif
+select essai(format('select chauffeur_pointer(%L, %L, ''pause'', now())', :'jeton', :'t1')) <> 'ok'
+   and essai(format('select chauffeur_pointer(''faux'', %L, ''depart'', now())', :'t1')) <> 'ok' as ok_pointage_refus \gset
+\if :ok_pointage_refus \else \echo 'ÉCHEC pointage inconnu ou sans session accepté' \quit \endif
+select essai('select * from preuves') <> 'ok' as ok_preuve_anon \gset
+\if :ok_preuve_anon \else \echo 'ÉCHEC : anon lit les photos' \quit \endif
 select essai('select * from fiches') <> 'ok' as ok_anon \gset
 \if :ok_anon \else \echo 'ÉCHEC : anon lit les fiches' \quit \endif
 select essai('update chauffeurs set code = ''0000''') <> 'ok' as ok_anon2 \gset
@@ -114,4 +182,61 @@ set role anon;
 select jsonb_array_length(chauffeur_noms(:'ce')) = 5 and essai(format('select chauffeur_connexion(%L, %L, ''9999'')', :'ce', :'c6')) <> 'ok' as ok_hors_limite \gset
 reset role;
 \if :ok_hors_limite \else \echo 'ÉCHEC chauffeur hors limite' \quit \endif
+-- Import en deux temps : file de fichiers lus par n'importe quel poste de l'entreprise.
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into tournees (entreprise_id, import) values (:'ea', '{"etat":"envoi"}') returning id as ti \gset
+insert into fiches (entreprise_id, nom) values (:'ea', 'Lu 1') returning id as fl1 \gset
+insert into fiches (entreprise_id, nom) values (:'ea', 'Lu 2') returning id as fl2 \gset
+insert into storage.objects (bucket_id, name) values ('imports', :'ea' || '/' || :'ti' || '/a.jpg');
+insert into import_fichiers (entreprise_id, tournee_id, chemin, nom) values (:'ea', :'ti', :'ea' || '/' || :'ti' || '/a.jpg', 'a.jpg'), (:'ea', :'ti', :'ea' || '/' || :'ti' || '/b.jpg', 'b.jpg');
+select (prendre_fichier(:'ea')).id as fi1 \gset
+select (prendre_fichier(:'ea')).id as fi2 \gset
+select (prendre_fichier(:'ea')).id is null as ok_file_vide \gset
+\if :ok_file_vide \else \echo 'ÉCHEC : un fichier pris deux fois' \quit \endif
+select (import->>'etat') = 'lecture' as ok_lecture from tournees where id = :'ti' \gset
+\if :ok_lecture \else \echo 'ÉCHEC état lecture' \quit \endif
+select fichier_lu(:'fi1', array[:'fl1', :'fl1']::uuid[]) is not null as x \gset
+select arrets = array[:'fl1']::uuid[] and (import->>'fait')::int = 1 as ok_lu1 from tournees where id = :'ti' \gset
+\if :ok_lu1 \else \echo 'ÉCHEC premier fichier lu' \quit \endif
+select fichier_lu(:'fi2', array[:'fl2', :'fl1']::uuid[]) is not null as x \gset
+select arrets = array[:'fl1', :'fl2']::uuid[] and import is null and (select count(*) from import_fichiers where tournee_id = :'ti') = 0 as ok_fini from tournees where id = :'ti' \gset
+\if :ok_fini \else \echo 'ÉCHEC import terminé' \quit \endif
+-- Une autre entreprise ne voit ni ne prend les fichiers, ni ne dépose dans le dossier d'une autre.
+insert into import_fichiers (entreprise_id, tournee_id, chemin, nom) values (:'ea', :'ti', 'x', 'c.jpg');
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
+select (prendre_fichier(:'ea')).id is null and (select count(*) from import_fichiers) = 0 as ok_isole \gset
+\if :ok_isole \else \echo 'ÉCHEC isolement des imports' \quit \endif
+select essai(format('insert into storage.objects (bucket_id, name) values (''imports'', %L)', :'ea' || '/z.jpg')) <> 'ok' as ok_stock_isole \gset
+\if :ok_stock_isole \else \echo 'ÉCHEC isolement du stockage' \quit \endif
+-- Types d'intervention : propres à l'entreprise.
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000a', false);
+insert into types_intervention (entreprise_id, nom, duree) values (:'ea', 'Collecte', 12) returning id as ty \gset
+reset role;
+select arrets[1] as fa from tournees where id = :'t1' \gset
+update types_intervention set champs = '[{"id":"vol","libelle":"Volume","type":"nombre","qui":"voit"},{"id":"interne","libelle":"Interne","type":"texte","qui":"bureau"},{"id":"fait","libelle":"Enlevé","type":"nombre","qui":"remplit"}]' where id = :'ty';
+update fiches set type_id = :'ty', donnees = '{"vol":3,"interne":"SECRET2"}' where id = :'fa';
+update tournees set type_id = :'ty', depart = '07:30' where id = :'t1';
+set role anon;
+select position('SECRET2' in chauffeur_tournees(:'jeton')::text) = 0 and chauffeur_tournees(:'jeton')->'tournees'->0->'arrets'->0->'donnees'->>'vol' = '3' as ok_champs_vus \gset
+\if :ok_champs_vus \else \echo 'ÉCHEC champs montrés au chauffeur' \quit \endif
+select chauffeur_donnees(:'jeton', :'t1', :'fa', '{"fait":2,"interne":"pirate","vol":9}') ? 'fait' as x \gset
+reset role;
+-- La saisie est gardée dans la tournée (historique de chaque passage), jamais sur la fiche.
+select f.donnees->>'interne' = 'SECRET2' and f.donnees->>'vol' = '3' and not (f.donnees ? 'fait')
+   and t.saisies->:'fa'->>'fait' = '2' and not (t.saisies->:'fa' ? 'interne') and not (t.saisies->:'fa' ? 'vol') as ok_saisie
+  from fiches f, tournees t where f.id = :'fa' and t.id = :'t1' \gset
+\if :ok_saisie \else \echo 'ÉCHEC saisie du chauffeur limitée aux champs à remplir' \quit \endif
+set role anon;
+select chauffeur_donnees(:'jeton', :'t1', :'fa', '{"fait":null}') = '{}'::jsonb
+   and chauffeur_tournees(:'jeton')->'tournees'->0->'saisies' ? :'fa' as ok_saisie_vue \gset
+\if :ok_saisie_vue \else \echo 'ÉCHEC effacement ou lecture des saisies du passage' \quit \endif
+reset role;
+set role authenticated;
+select (select count(*) from preuves) = 1 as ok_preuve_admin \gset
+\if :ok_preuve_admin \else \echo 'ÉCHEC photo invisible au bureau' \quit \endif
+select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
+select (select count(*) from types_intervention) = 0 and (select count(*) from preuves) = 0 as ok_types_isoles \gset
+\if :ok_types_isoles \else \echo 'ÉCHEC isolement des types et photos' \quit \endif
+reset role;
 \echo 'TOUS LES TESTS SQL PASSENT'

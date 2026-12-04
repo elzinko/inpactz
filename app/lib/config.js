@@ -8,8 +8,6 @@ const CONFIG={
  routage:"",
  prix:"9,90 €",
  essaiJours:14,
- // Nombre maximal de chauffeurs par entreprise (règle appliquée par la base, 0006).
- chauffeursMax:5,
  // Paiement : prestataire interchangeable, voir lib/facturation.js. Vide : pas de paiement en ligne.
  // Stripe : lienAbonnement = Payment Link de l'abonnement à 9,90 €/mois, lienGestion = lien du portail client.
  paiement:{fournisseur:"stripe",lienAbonnement:"",lienGestion:""},

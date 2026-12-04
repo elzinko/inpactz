@@ -41,3 +41,20 @@ main .map.stick{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-
 .tl{display:flex;align-items:center;gap:8px;font-size:.95rem}.tl svg{width:18px;height:18px;color:var(--sp);flex:none}.tl b{font-weight:700}
 .crew>svg:not(:first-child){margin-left:8px}
 .btn.call span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}.btn.call small{font:500 .74rem var(--f-mono);color:var(--muted);white-space:nowrap}
+.photo-preuve{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.champs-ch{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
+.champs-ch dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.champs-ch dd{margin:0;font-weight:600}
+.a-remplir{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.a-remplir summary{font-weight:700;cursor:pointer;padding:4px 0}
+.champs-saisie{display:flex;flex-direction:column;gap:10px;margin:8px 0}
+.pointer{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:12px 14px}
+.pointer>span{display:flex;gap:10px;align-items:flex-start}.pointer>span>svg{flex:none;width:20px;height:20px;margin-top:2px}
+.pointer.fait{border-style:solid;border-color:var(--ok)}.pointer.fait>span>svg{color:var(--ok)}
+.pointage{display:flex;align-items:center;gap:6px;margin:0}.pointage svg{width:14px;height:14px}
+.pointer{flex-wrap:wrap}.pointer-f{display:flex;align-items:flex-end;gap:8px;flex:1 1 100%}.pointer-f .compteur,.pointer.petit .compteur{flex:1;margin:0}
+.pointer.petit{padding:10px 12px}.saut{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--line);padding-top:10px}
+.stepcard.skip{border-color:var(--muted);border-style:dashed}
+.synth h3{margin:0 0 6px}.syn{width:100%;border-collapse:collapse}.syn th{text-align:left;font-weight:600;padding:8px 0;border-bottom:1px solid var(--line)}
+.syn td{text-align:right;font:700 1.35rem var(--f-mono);padding:8px 0;border-bottom:1px solid var(--line);white-space:nowrap}.syn.petit td{font-size:1rem}.syn.petit{margin-top:10px}
+.lien{align-self:flex-start;text-decoration:underline;min-height:0;padding:0 2px}

@@ -3,9 +3,11 @@
 const _scripts={};
 function chargerScript(src){return _scripts[src]||(_scripts[src]=new Promise((ok,ko)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{delete _scripts[src];ko(new Error("chargement impossible ("+src+")"))};document.head.appendChild(s)}))}
 let ocrWorker = null;
+let ocrAvance = null; // reçoit l'avancement de la reconnaissance (0 à 1) de l'image en cours
 async function ocr(image, progression) { return (await ocrDetail(image, progression)).texte; }
 /** Texte lu + confiance moyenne de Tesseract (0-100). Une photo à l'envers ou de travers donne une confiance basse. */
-async function ocrDetail(image, progression = () => {}) {
+async function ocrDetail(image, progression = () => {}, avance = null) {
+  ocrAvance = avance;
   if (!ocrWorker) {
     progression("préparation de l'OCR");
     await chargerScript("/vendor/tesseract/tesseract.min.js");
@@ -15,6 +17,7 @@ async function ocrDetail(image, progression = () => {}) {
       langPath: new URL("/vendor/tesseract/lang/", location.href).href,
       gzip: false,
       cacheMethod: "none",
+      logger: (m) => { if (ocrAvance && m && m.status === "recognizing text" && typeof m.progress === "number") ocrAvance(m.progress); },
     });
     await ocrWorker.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1" });
   }
@@ -153,13 +156,54 @@ function ficheDepuisTexte(texte){
  if(!nom){const l=lignes.find(x=>/^[A-ZÀ-Ý'’\-]{2,}(?:\s+[A-Za-zÀ-ÿ'’\-]+){0,2}$/.test(x)&&!RE_VOIE.test(x)&&!/\b(FICHE|CLIENT|ROTATION|BAC|PAV|COLLECTE|TOURN[ÉE]E)\b/.test(x));
   if(l){const p=l.split(/\s+/);nom=p[0];prenom=prenom||p.slice(1).join(" ")}}
  f.nom=propre(nom).toUpperCase()===propre(nom)?titre(nom):propre(nom);f.prenom=titre(prenom);
+ // Fiches à étiquettes (« Adresse : », « Code postal : », « Ville : ») : elles priment sur la détection libre.
+ const eAdr=apresEtiquette(lignes,/\badresse\s*[:\-]\s*/i),eCp=apresEtiquette(lignes,/\bcode\s+postal\s*[:\-]\s*/i),eVille=apresEtiquette(lignes,/^(?:ville|commune)\s*[:\-]\s*/i);
+ if(eAdr&&/\d|rue|chemin|route|avenue|place|all[ée]e|impasse/i.test(eAdr))f.adr=propre(eAdr.replace(RE_CPVILLE,""));
+ const cp5=/\b\d{5}\b/.exec(eCp);if(cp5)f.cp=cp5[0];if(eVille&&/[a-z]/i.test(eVille))f.ville=titre(eVille);
  const inf=apresEtiquette(lignes,/\b(?:infos?|informations?|commentaires?|remarques?|observations?|acc[èe]s|digicode)\s*[:\-]\s*/i);if(inf)f.infos=inf;
  return f}
+
+/* ---------- champs propres au type, lus sur le document ----------
+   Pour chaque champ, cherche son intitulé (ou un autre intitulé donné dans l'éditeur) sur une ligne et lit ce qui suit.
+   Les cases cochées ne sont pas lues (la coche manuscrite n'est pas reconnue de façon fiable). */
+const minAccent=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+function valeurChamp(c,v,ligne){v=propre(v);const n=minAccent(v+" "+ligne);
+ switch(c.type){
+  case "date":{const m=/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/.exec(v.replace(/(\d)\s+(?=\d)/g,"$1").replace(/\s*([\/.\-])\s*/g,"$1"));if(!m)return"";const a=m[3].length===2?"20"+m[3]:m[3];return`${a}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`}
+  case "heure":{const m=/\b(\d{1,2})\s*[h:]\s*(\d{2})?\b/i.exec(v);return m&&+m[1]<24?`${m[1].padStart(2,"0")}:${m[2]||"00"}`:""}
+  case "nombre":{const m=/-?\d+(?:[.,]\d+)?/.exec(v);return m?parseFloat(m[0].replace(",",".")):""}
+  case "telephone":{const m=v.match(RE_TEL);return m?normTel(m[0]):""}
+  case "email":{const m=v.match(RE_MAIL);return m?m[0].toLowerCase():""}
+  case "choix":{const o=(c.options||[]).find(o=>minAccent(v).includes(minAccent(o)));return o||""}
+  case "case":case "multiple":return"";
+  default:return v.length<=300?v:""}}
+function champsDepuisTexte(texte,champs){const out={};if(!champs||!champs.length)return out;
+ const lignes=String(texte||"").replace(/\r/g,"").split("\n").map(l=>l.trim()).filter(Boolean),nl=lignes.map(minAccent);
+ const etiq=c=>[c.libelle,...String(c.alias||"").split(",")].map(x=>minAccent(x).trim()).filter(x=>x.length>=2);
+ const toutes=champs.flatMap(etiq);
+ // Les champs remplis par le chauffeur sont souvent manuscrits : on ne les lit pas (risque de valeurs fausses).
+ for(const c of champs){if(c.type==="case"||c.type==="multiple"||c.qui==="remplit")continue;
+  for(const e of etiq(c)){let trouve=false;
+   for(let i=0;i<lignes.length&&!trouve;i++){const k=nl[i].indexOf(e);if(k<0)continue;
+    if(k>0&&/[a-z0-9]/.test(nl[i][k-1]))continue;  // « nom » dans « prénom »
+    let v=lignes[i].slice(k+e.length),vn=nl[i].slice(k+e.length);
+    if(/^[a-z0-9]/.test(vn))continue;
+    // S'arrête à l'intitulé d'un autre champ sur la même ligne.
+    const fin=Math.min(...toutes.filter(x=>x!==e).map(x=>{const j=vn.indexOf(x);return j>0?j:Infinity}));if(fin<Infinity){v=v.slice(0,fin);vn=vn.slice(0,fin)}
+    v=v.replace(/^[\s:.\-–]+/,"");
+    if(!v&&lignes[i+1]&&c.type!=="choix"&&!/:/.test(lignes[i+1])&&!toutes.some(x=>nl[i+1].includes(x)))v=lignes[i+1];  // valeur sous l'intitulé
+    const x=valeurChamp(c,v,lignes[i]);if(x!==""&&x!=null){out[c.id]=x;trouve=true}}
+   if(trouve)break}}
+ return out}
 
 /* ---------- Excel / CSV ---------- */
 async function lireTableau(fichier){
  await chargerScript("/vendor/xlsx/xlsx.full.min.js");
- const buf=await fichier.arrayBuffer();const wb=XLSX.read(buf,{type:"array",cellDates:false,raw:false});
+ const buf=await fichier.arrayBuffer();let wb;
+ // CSV : UTF-8 si possible (accents), sinon l'encodage Windows d'Excel.
+ if(/\.csv$/i.test(fichier.name||"")||/csv/i.test(fichier.type||"")){let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){t=new TextDecoder("windows-1252").decode(buf)}
+  wb=XLSX.read(t.replace(/^\ufeff/,""),{type:"string",cellDates:false,raw:false})}
+ else wb=XLSX.read(buf,{type:"array",cellDates:false,raw:false});
  const ws=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false,blankrows:false});
  // Ligne d'en-tête : la première qui contient au moins deux libellés connus.
  let h=rows.findIndex(r=>r.filter(c=>colonneDevinee(c)).length>=2);if(h<0)h=0;
@@ -190,6 +234,49 @@ async function geocoder(q,pres){
     return{lon:x.geometry.coordinates[0],lat:x.geometry.coordinates[1],label:x.properties.label||"",score:x.properties.score??0,cp:x.properties.postcode||"",ville:x.properties.city||""}}
    catch(e){derniere=e.message;break}}}
  throw new Error("Recherche d'adresse impossible ("+(derniere||"réseau")+")")}
+/** Adresse la plus proche d'une position (pour une déchetterie trouvée sur la carte sans adresse). */
+async function adresseInverse(p){
+ const u=new URL("https://api-adresse.data.gouv.fr/reverse/");u.searchParams.set("lat",(+p.lat).toFixed(6));u.searchParams.set("lon",(+p.lon).toFixed(6));u.searchParams.set("limit","1");
+ const r=await fetch(u);if(!r.ok)return null;const x=((await r.json()).features||[])[0];if(!x)return null;
+ return{rue:x.properties.name||"",cp:x.properties.postcode||"",ville:x.properties.city||""}}
+/* ---------- saisie aidée des adresses (même service, sans clé) ---------- */
+// <input data-adr> propose des adresses en cours de frappe. data-adr="p" : le champ reçoit le n° et la rue,
+// #p-cp et #p-ville le code postal et la commune. data-lat / data-lon : id des champs qui reçoivent la position.
+async function suggererAdresses(q){
+ for(const base of GEOCODEURS){const u=new URL(base);u.searchParams.set("q",q.slice(0,200));u.searchParams.set("limit","5");u.searchParams.set("autocomplete","1");
+  if(base.includes("geopf"))u.searchParams.set("index","address");
+  if(typeof DEPOT!=="undefined"&&DEPOT&&aPos(DEPOT)){u.searchParams.set("lat",(+DEPOT.lat).toFixed(5));u.searchParams.set("lon",(+DEPOT.lon).toFixed(5))}
+  try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();
+   return(j.features||[]).map(x=>({label:x.properties.label||"",rue:x.properties.name||"",cp:x.properties.postcode||"",ville:x.properties.city||"",lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]}))}catch(e){}}
+ return[]}
+/** Recherche d'un lieu par son nom ou son adresse (Photon, données OpenStreetMap, sans clé). */
+async function chercherLieux(q){
+ const u=new URL("https://photon.komoot.io/api/");u.searchParams.set("q",q.slice(0,200));u.searchParams.set("limit","6");u.searchParams.set("lang","fr");
+ if(typeof DEPOT!=="undefined"&&DEPOT&&aPos(DEPOT)){u.searchParams.set("lat",(+DEPOT.lat).toFixed(4));u.searchParams.set("lon",(+DEPOT.lon).toFixed(4))}
+ try{const r=await fetch(u);if(!r.ok)return[];const j=await r.json();
+  return(j.features||[]).map(x=>{const p=x.properties||{},rue=[p.housenumber,p.street].filter(Boolean).join(" ");
+   return{nom:p.name||"",rue:rue||(p.type==="street"?p.name||"":""),cp:p.postcode||"",ville:p.city||p.locality||p.district||"",lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0],
+    label:[p.name,rue,[p.postcode,p.city].filter(Boolean).join(" ")].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(", ")}}).filter(x=>x.label)}catch(e){return[]}}
+if(typeof document!=="undefined")(()=>{let box=null,cible=null,liste=[],minuteur=0,n=0,actif=-1;
+ const h=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+ const fermer=()=>{if(box)box.remove();box=null;liste=[];actif=-1};
+ const montrer=()=>{if(!box){box=document.createElement("ul");box.className="adr-sug";box.setAttribute("role","listbox");document.body.appendChild(box)}
+  const r=cible.getBoundingClientRect();Object.assign(box.style,{left:r.left+"px",top:r.bottom+2+"px",width:r.width+"px"});
+  box.innerHTML=liste.map((s,i)=>`<li role="option" data-i="${i}"${i===actif?' aria-selected="true"':""}>${h(s.label)}</li>`).join("")};
+ const choisir=s=>{const p=cible.dataset.adr,set=(id,v)=>{const e=id&&document.getElementById(id);if(e)e.value=v};
+  const l=cible.dataset.lieu;
+  if(l!==undefined){cible.value=s.label;if(s.nom)set(l+"-nom",s.nom);set(l+"-adr",s.rue);set(l+"-cp",s.cp);set(l+"-ville",s.ville);set(l+"-lat",s.lat);set(l+"-lon",s.lon)}
+  else if(p){cible.value=s.rue;set(p+"-cp",s.cp);set(p+"-ville",s.ville)}else cible.value=s.label;
+  set(cible.dataset.lat,s.lat);set(cible.dataset.lon,s.lon);fermer()};
+ document.addEventListener("input",e=>{const el=e.target;if(!(el instanceof HTMLInputElement)||!(el.hasAttribute("data-adr")||el.hasAttribute("data-lieu")))return;cible=el;clearTimeout(minuteur);
+  const q=el.value.trim();if(q.length<4){fermer();return}
+  minuteur=setTimeout(async()=>{const k=++n,l=await(el.hasAttribute("data-lieu")?chercherLieux(q):suggererAdresses(q));if(k!==n||cible!==el||document.activeElement!==el)return;liste=l;actif=-1;l.length?montrer():fermer()},250)});
+ document.addEventListener("keydown",e=>{if(!box||e.target!==cible)return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();actif=(actif+(e.key==="ArrowDown"?1:liste.length-1))%liste.length;montrer()}
+  else if(e.key==="Enter"&&actif>=0){e.preventDefault();choisir(liste[actif])}else if(e.key==="Escape"){e.stopPropagation();fermer()}},true);
+ document.addEventListener("mousedown",e=>{const li=e.target.closest&&e.target.closest(".adr-sug li");if(li){e.preventDefault();choisir(liste[+li.dataset.i]);return}if(box&&e.target!==cible)fermer()});
+ addEventListener("scroll",()=>{if(box&&cible&&document.body.contains(cible))montrer();else fermer()},true);
+})();
 const requeteAdresse=p=>[p.adr,[p.cp,p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
-if(typeof module!=="undefined")module.exports={ficheDepuisTexte,colonneDevinee,lignesVersFiches,normTel,cleTel};
+if(typeof module!=="undefined")module.exports={ficheDepuisTexte,champsDepuisTexte,colonneDevinee,lignesVersFiches,normTel,cleTel};
