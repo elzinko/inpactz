@@ -10,14 +10,41 @@ select e.id, 'Allô déchets', 'Enlèvement d''encombrants chez les particuliers
   from public.entreprises e
  where e.code like 'INPACT%' and not exists (select 1 from public.types_intervention y where y.entreprise_id = e.id and y.nom = 'Allô déchets');
 insert into public.types_intervention (entreprise_id, nom, descr, couleur, duree, ordre, champs)
-select e.id, 'Allô pro', 'Enlèvement chez les professionnels (encombrants, déchets verts, papiers, archives)', '#2f6fdf', 30, 2, '[]'::jsonb
+select e.id, 'Allô pro', 'Enlèvement chez les professionnels (encombrants, déchets verts, papiers, archives)', '#2f6fdf', 30, 2, '[{"id": "vol_incinerables", "libelle": "Incinérables", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Incinérables"}, {"id": "vol_non_incinerables", "libelle": "Non incinérables", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Non incinérables"}, {"id": "vol_inertes", "libelle": "Gravats et inertes", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Gravats et inertes"}, {"id": "vol_verts", "libelle": "Végétaux", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Végétaux"}, {"id": "vol_metaux", "libelle": "Métaux", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Métaux"}]'::jsonb
   from public.entreprises e
  where e.code like 'INPACT%' and not exists (select 1 from public.types_intervention y where y.entreprise_id = e.id and y.nom = 'Allô pro');
 insert into public.types_intervention (entreprise_id, nom, descr, couleur, duree, ordre, champs)
-select e.id, 'Collecte à domicile', 'Collecte de dons volumineux chez les particuliers', '#8b5cf6', 20, 3, '[]'::jsonb
+select e.id, 'Collecte à domicile', 'Collecte de dons volumineux chez les particuliers', '#8b5cf6', 20, 3, '[{"id": "vol_incinerables", "libelle": "Incinérables", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Incinérables"}, {"id": "vol_non_incinerables", "libelle": "Non incinérables", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Non incinérables"}, {"id": "vol_inertes", "libelle": "Gravats et inertes", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Gravats et inertes"}, {"id": "vol_verts", "libelle": "Végétaux", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Végétaux"}, {"id": "vol_metaux", "libelle": "Métaux", "type": "nombre", "qui": "remplit", "options": [], "unite": "m³", "alias": "", "categorie": "Métaux"}]'::jsonb
   from public.entreprises e
  where e.code like 'INPACT%' and not exists (select 1 from public.types_intervention y where y.entreprise_id = e.id and y.nom = 'Collecte à domicile');
 insert into public.types_intervention (entreprise_id, nom, descr, couleur, duree, ordre, champs)
 select e.id, 'Livraison de bacs et composteurs', 'Livraison, réparation ou récupération de bacs, installation de composteurs', '#0891b2', 15, 4, '[]'::jsonb
   from public.entreprises e
  where e.code like 'INPACT%' and not exists (select 1 from public.types_intervention y where y.entreprise_id = e.id and y.nom = 'Livraison de bacs et composteurs');
+
+-- ---------------------------------------------------------------- types du client test (données)
+-- Allô déchets : champs « enlèvements » rangés dans les catégories de la fiche de synthèse, champ Métaux ajouté.
+update public.types_intervention y set champs = (
+  select jsonb_agg(case c->>'id'
+      when 'enl_inertes' then c || '{"categorie":"Gravats et inertes"}'
+      when 'enl_incinerables' then c || '{"categorie":"Incinérables"}'
+      when 'enl_non_incinerables' then c || '{"categorie":"Non incinérables"}'
+      when 'enl_verts' then c || '{"categorie":"Végétaux"}'
+      else c end order by n)
+    from jsonb_array_elements(y.champs) with ordinality a(c, n))
+ where y.nom = 'Allô déchets' and y.champs @> '[{"id":"enl_inertes"}]'
+   and y.entreprise_id in (select id from public.entreprises where code like 'INPACT%');
+update public.types_intervention y
+   set champs = champs || '[{"id":"enl_metaux","libelle":"Métaux","type":"nombre","qui":"remplit","options":[],"unite":"m³","alias":"","categorie":"Métaux"}]'::jsonb
+ where y.nom = 'Allô déchets' and not y.champs @> '[{"id":"enl_metaux"}]'
+   and y.entreprise_id in (select id from public.entreprises where code like 'INPACT%');
+-- Allô pro et Collecte à domicile : un volume (m³) par catégorie de déchets, saisi par le chauffeur à chaque passage.
+update public.types_intervention y set champs = champs || '[
+  {"id":"vol_incinerables","libelle":"Incinérables","type":"nombre","qui":"remplit","options":[],"unite":"m³","alias":"","categorie":"Incinérables"},
+  {"id":"vol_non_incinerables","libelle":"Non incinérables","type":"nombre","qui":"remplit","options":[],"unite":"m³","alias":"","categorie":"Non incinérables"},
+  {"id":"vol_inertes","libelle":"Gravats et inertes","type":"nombre","qui":"remplit","options":[],"unite":"m³","alias":"","categorie":"Gravats et inertes"},
+  {"id":"vol_verts","libelle":"Végétaux","type":"nombre","qui":"remplit","options":[],"unite":"m³","alias":"","categorie":"Végétaux"},
+  {"id":"vol_metaux","libelle":"Métaux","type":"nombre","qui":"remplit","options":[],"unite":"m³","alias":"","categorie":"Métaux"}]'::jsonb
+ where y.nom in ('Allô pro', 'Collecte à domicile')
+   and not exists (select 1 from jsonb_array_elements(y.champs) c where c ? 'categorie')
+   and y.entreprise_id in (select id from public.entreprises where code like 'INPACT%');

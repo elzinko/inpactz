@@ -222,8 +222,16 @@ select position('SECRET2' in chauffeur_tournees(:'jeton')::text) = 0 and chauffe
 \if :ok_champs_vus \else \echo 'ÉCHEC champs montrés au chauffeur' \quit \endif
 select chauffeur_donnees(:'jeton', :'t1', :'fa', '{"fait":2,"interne":"pirate","vol":9}') ? 'fait' as x \gset
 reset role;
-select donnees->>'fait' = '2' and donnees->>'interne' = 'SECRET2' and donnees->>'vol' = '3' as ok_saisie from fiches where id = :'fa' \gset
+-- La saisie est gardée dans la tournée (historique de chaque passage), jamais sur la fiche.
+select f.donnees->>'interne' = 'SECRET2' and f.donnees->>'vol' = '3' and not (f.donnees ? 'fait')
+   and t.saisies->:'fa'->>'fait' = '2' and not (t.saisies->:'fa' ? 'interne') and not (t.saisies->:'fa' ? 'vol') as ok_saisie
+  from fiches f, tournees t where f.id = :'fa' and t.id = :'t1' \gset
 \if :ok_saisie \else \echo 'ÉCHEC saisie du chauffeur limitée aux champs à remplir' \quit \endif
+set role anon;
+select chauffeur_donnees(:'jeton', :'t1', :'fa', '{"fait":null}') = '{}'::jsonb
+   and chauffeur_tournees(:'jeton')->'tournees'->0->'saisies' ? :'fa' as ok_saisie_vue \gset
+\if :ok_saisie_vue \else \echo 'ÉCHEC effacement ou lecture des saisies du passage' \quit \endif
+reset role;
 set role authenticated;
 select (select count(*) from preuves) = 1 as ok_preuve_admin \gset
 \if :ok_preuve_admin \else \echo 'ÉCHEC photo invisible au bureau' \quit \endif

@@ -69,9 +69,10 @@ function tourView(){
    :`<button class="btn ghost sm" style="align-self:flex-start" data-act="sautOui" data-id="${esc(f.id)}">${I.next}Je n'y vais pas</button>`:""}
  </div>${i===seq(t).length-1||done===seq(t).length?blocRetour(t):""}`}
 /* ---------- champs du type : montrés, ou à remplir sur place ---------- */
+const sansVide=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>!vide(v)));
 const fileDonnees=()=>{try{return JSON.parse(LS.get("ch-donnees")||"[]")}catch(e){return[]}};
-function blocChamps(t,f){const cs=champsDe(f.type_id);if(!cs.length)return"";const d=f.donnees||{};
- const vus=cs.filter(c=>c.qui==="voit"&&!vide(d[c.id])),aRemplir=cs.filter(c=>c.qui==="remplit"),att=fileDonnees().some(x=>x.f===f.id);
+function blocChamps(t,f){const cs=champsDe(f.type_id||t.type);if(!cs.length)return"";const d={...(f.donnees||{}),...((t.saisies||{})[f.id]||{})};
+ const vus=cs.filter(c=>c.qui==="voit"&&!vide(d[c.id])),aRemplir=cs.filter(c=>c.qui==="remplit"),att=fileDonnees().some(x=>x.t===t.id&&x.f===f.id);
  return `${vus.length?`<dl class="champs-ch">${vus.map(c=>`<div><dt>${esc(c.libelle)}</dt><dd>${esc(valeurLisible(c,d[c.id]))}</dd></div>`).join("")}</dl>`:""}
  ${aRemplir.length?`<details class="a-remplir" ${aRemplir.some(c=>vide(d[c.id]))?"open":""}><summary>À remplir sur place${aRemplir.every(c=>!vide(d[c.id]))?" · rempli":""}</summary>
   <div class="champs-saisie">${aRemplir.map(c=>saisieChamp(c,d[c.id],"cx-")).join("")}</div>
@@ -80,7 +81,7 @@ let envoiDonnees=false;
 async function viderDonnees(){if(envoiDonnees||!S.jeton||!sb)return;envoiDonnees=true;
  try{for(const x of fileDonnees()){const {error}=await sb.rpc("chauffeur_donnees",{p_jeton:S.jeton,p_tournee:x.t,p_fiche:x.f,p_donnees:x.d});
    if(error&&(!navigator.onLine||/fetch|network|function|schema cache/i.test(error.message)))break;if(error)console.warn(error);
-   LS.set("ch-donnees",JSON.stringify(fileDonnees().filter(y=>y!==x&&!(y.f===x.f&&y.le===x.le))))}}
+   LS.set("ch-donnees",JSON.stringify(fileDonnees().filter(y=>!(y.t===x.t&&y.f===x.f&&y.le===x.le))))}}
  finally{envoiDonnees=false}}
 
 /* ---------- départ et retour au dépôt ----------
@@ -170,8 +171,8 @@ function appliquer(d){
   const cam=x.camion?{id:"k"+x.id,nom:x.camion.nom,desc:x.camion.descr}:null;if(cam)CAM.push(cam);
   const eq=(x.equipiers||[]).map((n,i)=>{const e={id:`e${i}-${x.id}`,nom:n};EQ.push(e);return e.id});retenirTrace(x.trace);
   const a=anc.get(x.id),st={...(x.statuts||{}),...attente(x.id)};
-  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,kmDep:x.km_depart??null,kmRet:x.km_retour??null,remarque:x.remarque||"",compteur:x.camion&&x.camion.compteur||null,motifs:{...(x.motifs||{}),...motifsEnAttente(x.id)},...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
- F=[...fm.values()];fileDonnees().forEach(x=>{const f=F.find(y=>y.id===x.f);if(f)f.donnees={...(f.donnees||{}),...x.d}});DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
+  return{id:x.id,nom:"",type:x.type||"",depart:x.depart||"",preuves:{...(x.preuves||{}),...photosEnvoyees(x.id)},pointe:"parti_le" in x,parti:x.parti_le||null,rentre:x.rentre_le||null,kmDep:x.km_depart??null,kmRet:x.km_retour??null,remarque:x.remarque||"",saisies:{...(x.saisies||{})},compteur:x.camion&&x.camion.compteur||null,motifs:{...(x.motifs||{}),...motifsEnAttente(x.id)},...pointagesEnAttente(x.id),date:x.date,ch:d.chauffeur.id,cam:cam?cam.id:"",eq,dech:x.dech?x.dech.id:"",ids:x.arrets.map(a=>a.id),envoyee:true,prog:"",st,i:a?a.i:(x.etape||0),trace:x.trace}});
+ F=[...fm.values()];fileDonnees().forEach(x=>{const t=TOURS.find(y=>y.id===x.t);if(t)t.saisies[x.f]=sansVide({...(t.saisies[x.f]||{}),...x.d})});DECH=[...dm.values()];if(S.tour&&!CT())S.tour=null}
 async function charger(){if(!S.jeton||!sb)return;
  const {data,error}=await sb.rpc("chauffeur_tournees",{p_jeton:S.jeton});
  if(error){if(/Session expirée/.test(error.message)||error.code==="28000"){deconnecter();toast("Session expirée, reconnectez-vous.")}else toast(navigator.onLine?error.message:"Hors connexion : affichage de la dernière version.");
@@ -218,8 +219,8 @@ document.addEventListener("click",async e=>{
   case "prev":if(t.i>0){t.i--;noterEtape(t)}render();break;
   case "next":if(t.i<seq(t).length-1){t.i++;noterEtape(t)}render();break;
   case "goto":t.i=+el.dataset.i;noterEtape(t);render();if(S.mode==="un")scrollTo({top:0,behavior:"smooth"});break;
-  case "saveDonnees":{const f=G(el.dataset.id);if(!f)return;const d={};champsDe(f.type_id).filter(c=>c.qui==="remplit").forEach(c=>{const v=lireChamp(c,"cx-");if(v!==undefined)d[c.id]=vide(v)?null:v});
-   f.donnees={...(f.donnees||{}),...d};const q=fileDonnees().filter(x=>x.f!==f.id);q.push({t:t.id,f:f.id,d:{...(q.find(x=>x.f===f.id)||{}).d,...d},le:Date.now()});LS.set("ch-donnees",JSON.stringify(q));
+  case "saveDonnees":{const f=G(el.dataset.id);if(!f)return;const d={};champsDe(f.type_id||t.type).filter(c=>c.qui==="remplit").forEach(c=>{const v=lireChamp(c,"cx-");if(v!==undefined)d[c.id]=vide(v)?null:v});
+   t.saisies[f.id]=sansVide({...(t.saisies[f.id]||{}),...d});const anc=fileDonnees(),q=anc.filter(x=>!(x.t===t.id&&x.f===f.id));q.push({t:t.id,f:f.id,d:{...(anc.find(x=>x.t===t.id&&x.f===f.id)||{}).d,...d},le:Date.now()});LS.set("ch-donnees",JSON.stringify(q));
    toast(navigator.onLine?"Enregistré":"Gardé sur le téléphone : envoi au retour du réseau");render();viderDonnees().then(render);break}
   case "pointer":{const q=el.dataset.q,efface=el.dataset.v==="0",champ=$("#cpt-"+q);let k=null;
    if(champ&&champ.value.trim()!==""){k=Math.round(+champ.value.replace(/\s/g,"").replace(",","."));if(!Number.isFinite(k)||k<0||k>9999999){toast("Compteur illisible.");champ.focus();return}}

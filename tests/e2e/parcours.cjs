@@ -310,7 +310,7 @@ const erreurs = [];
   await tel.fill(".a-remplir input[type=text]", "2"); await tel.click('[data-act="saveDonnees"]'); await tel.waitForTimeout(400);
   await tel.screenshot({ path: `${SORTIE}/12c-chauffeur-champs.png`, fullPage: true });
   const sv = await tel.evaluate(() => { const db = JSON.parse(localStorage.getItem("fake-db")), y = db.types_intervention.find((x) => x.nom === "Collecte"), c = y.champs.find((x) => x.libelle === "Enlevé");
-    return db.fiches.map((f) => f.donnees && f.donnees[c.id]).filter((v) => v != null); });
+    return db.tournees.flatMap((t) => Object.values(t.saisies || {}).map((d) => d[c.id])).filter((v) => v != null).concat(db.fiches.map((f) => f.donnees && f.donnees[c.id]).filter((v) => v != null)); });
   if (sv.join() !== "2") erreurs.push("saisie du chauffeur non enregistrée : " + JSON.stringify(sv));
   // Départ : compteur du camion relevé avec « Je pars ».
   // Plus bas que le dernier relevé du camion (relevé précédent faux) : accepté après confirmation.
@@ -352,16 +352,23 @@ const erreurs = [];
   await shot("08-tournees-en-cours");
   await page.click("tr[data-tour]:has-text('En cours')"); await clic('[data-act="voirPreuve"]'); await page.waitForSelector(".preuve-img");
   await page.waitForTimeout(300); await shot("08b-photo-preuve"); await clic('.panel [data-act="closePanel"]');
+  // Saisies du passage corrigées au bureau ; elles restent attachées à cette tournée.
+  await clic('[data-act="voirSaisie"]'); await page.waitForSelector("#sx-" + ids["Enlevé"]); await page.fill("#sx-" + ids["Enlevé"], "2,5");
+  await shot("08e-saisie-passage"); await clic('[data-act="saveSaisie"]'); await page.waitForSelector("text=Saisies enregistrées");
+  if ((await page.evaluate((c) => JSON.parse(localStorage.getItem("fake-db")).tournees.flatMap((t) => Object.values(t.saisies || {}).map((d) => d[c])).filter((v) => v != null).join(), ids["Enlevé"])) !== "2.5") erreurs.push("correction de la saisie au bureau");
   // Fiche de synthèse du bureau, imprimable.
   await clic('[data-act="voirSynth"]'); await page.waitForSelector(".synthese");
   const sa2 = await page.textContent(".synthese");
-  if (!/Incinérables/.test(sa2) || !/2 m³/.test(sa2) || !/Benne pleine au retour/.test(sa2) || !/Route barrée/.test(sa2) || !/120\s?065/.test(sa2)) erreurs.push("fiche de synthèse bureau : " + sa2.replace(/\s+/g, " ").slice(0, 500));
+  if (!/Incinérables/.test(sa2) || !/2,5 m³/.test(sa2) || !/Benne pleine au retour/.test(sa2) || !/Route barrée/.test(sa2) || !/120\s?065/.test(sa2)) erreurs.push("fiche de synthèse bureau : " + sa2.replace(/\s+/g, " ").slice(0, 500));
   await shot("08c-synthese"); await page.emulateMedia({ media: "print" }); await shot("08d-synthese-impression"); await page.emulateMedia({ media: "screen" });
   await clic('[data-act="synthRetour"]'); await page.waitForSelector('[data-act="voirSynth"]');
   // Bilan du mois : arrêts faits, photo, totaux des champs « nombre » du type.
   await clic('.side [data-nav="bilan"]'); await page.waitForSelector(".bstats"); await shot("09-bilan");
   const bt = await page.textContent("#main");
-  if (!/Photos de preuve/.test(bt) || !/Enlevé : 2 m³/.test(bt) || !/CO2 émis/.test(bt)) erreurs.push("bilan : " + bt.replace(/\s+/g, " ").slice(0, 400));
+  if (!/Photos de preuve/.test(bt) || !/Enlevé : 2,5 m³/.test(bt) || !/CO2 émis/.test(bt)) erreurs.push("bilan : " + bt.replace(/\s+/g, " ").slice(0, 400));
+  if (!/Déchets par commune/.test(bt) || !/Incinérables/.test(bt)) erreurs.push("bilan : déchets par commune absents");
+  { const dl2 = page.waitForEvent("download"); await clic('[data-act="dechetsCsv"]'); const f2 = await dl2; const p2 = path.join(SORTIE, "dechets.csv"); await f2.saveAs(p2);
+    const c2 = fs.readFileSync(p2, "utf8"); if (!/Incinérables/.test(c2) || !/2,5/.test(c2)) erreurs.push("CSV déchets par client : " + c2.slice(0, 200)); }
   if (!/temps réel/.test(bt) || !/Par chauffeur/.test(bt)) erreurs.push("bilan : temps réel absent : " + bt.replace(/\s+/g, " ").slice(0, 600));
   const tr = await page.evaluate(() => { const t = TOURS.find((x) => x.rentre); return t && tempsTournee(t); });
   if (!tr || !tr.reel || tr.min !== 205) erreurs.push("temps réel de la tournée : " + JSON.stringify(tr));
@@ -373,6 +380,10 @@ const erreurs = [];
   const dl = page.waitForEvent("download"); await clic('[data-act="bilanCsv"]'); const fic = await dl;
   if (!/^bilan-\d{4}-\d{2}\.csv$/.test(fic.suggestedFilename())) erreurs.push("export du bilan : " + fic.suggestedFilename());
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await shot("09b-bilan-mobile"); await page.setViewportSize({ width: 1280, height: 860 });
+  // Historique de la fiche : chaque passage avec ses saisies.
+  await clic('.side [data-nav="fiches"]'); await page.click(`tr[data-row="${f1}"]`); await page.waitForSelector(".hist");
+  if (!/Enlevé : 2,5/.test(await page.textContent(".hist"))) erreurs.push("historique de la fiche sans les saisies : " + (await page.textContent(".hist")).slice(0, 200));
+  await shot("09d-fiche-historique"); await clic('.panel [data-act="closePanel"]');
   // Vitrine et connexion
   const v = await ctx.newPage(); v.on("pageerror", (e) => erreurs.push("vitrine " + e.message));
   await v.goto("http://localhost:8765/"); await v.screenshot({ path: `${SORTIE}/20-vitrine.png`, fullPage: true });

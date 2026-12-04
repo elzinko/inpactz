@@ -163,3 +163,8 @@ Le chauffeur relève le compteur au départ (le dernier compteur connu du camion
 
 Chaque champ « nombre » d'un type peut être rangé dans une catégorie (ex. Incinérables, Gravats et inertes, Végétaux, Métaux) : la fiche de synthèse additionne ces champs sur les arrêts faits, par catégorie, et les autres champs « nombre » remplis par le chauffeur (ex. montants encaissés). Le chauffeur la montre à la déchetterie et y écrit une remarque (`chauffeur_remarque`) ; le bureau en a une version imprimable (détail des interventions, horaires, km, équipe, étapes pas faites ou sautées avec motif).
 Le compteur proposé au départ est le dernier relevé du camion ; un relevé plus bas est accepté après confirmation, et le compteur de départ peut être corrigé tant que le retour n'est pas pointé.
+
+### Saisies par passage et déchets par client (migration 0013)
+
+Les champs « remplit » (volumes, paiement…) sont gardés dans la tournée (`tournees.saisies` : `{fiche: {champ: valeur}}`), plus sur la fiche : chaque passage garde ses valeurs, visibles dans l'historique de la fiche et corrigeables au bureau (bouton des saisies sur chaque étape d'une tournée envoyée). La fiche ne garde que les champs du bureau et ceux montrés au chauffeur.
+« Volumes de déchets » dans l'éditeur de type ajoute un champ m³ par catégorie. Le Bilan donne les déchets par commune (total et moyenne par client) et un export CSV par client, pour la déchetterie ou le syndicat de collecte.

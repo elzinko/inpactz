@@ -108,10 +108,13 @@ const typeChip=(id,court)=>{const y=TY(id);return y?`<span class="chip ty" style
 const TYPES_CHAMP=[["texte","Texte"],["long","Texte long"],["nombre","Nombre"],["date","Date"],["heure","Heure"],["case","Case à cocher"],["choix","Choix dans une liste"],["multiple","Plusieurs choix"],["telephone","Téléphone"],["email","E-mail"]];
 const QUI_CHAMP=[["bureau","Bureau seulement"],["voit","Montré au chauffeur"],["remplit","Rempli par le chauffeur"]];
 const champsDe=typeId=>{const y=TY(typeId);return y&&Array.isArray(y.champs)?y.champs:[]};
+/** Valeurs d'un passage : champs du bureau et montrés au chauffeur (sur la fiche), champs « remplit » saisis pendant cette tournée. */
+function valeurs(t,id){const g=G(id);if(!g)return{};const d={...(g.donnees||{})};champsDe(g.type_id||t.type).filter(c=>c.qui==="remplit").forEach(c=>delete d[c.id]);
+ return{...d,...((t.saisies||{})[id]||{})}}
 /** Fiche de synthèse d'une tournée : sur les arrêts faits, total des champs « nombre » rangés dans une catégorie
    (ex. m³ d'incinérables, de gravats…) et des autres champs « nombre » remplis par le chauffeur (ex. montants encaissés). */
 function synthese(t){const cats={},autres={},add=(o,k,lib,unite,v)=>{const e=o[k]=o[k]||{lib,unite,v:0,n:0};e.v+=v;e.n++};
- t.ids.forEach(id=>{if(t.st[id]!=="ok")return;const g=G(id);if(!g)return;const y=TY(g.type_id)||TY(t.type);if(!y)return;const d=g.donnees||{};
+ t.ids.forEach(id=>{if(t.st[id]!=="ok")return;const g=G(id);if(!g)return;const y=TY(g.type_id)||TY(t.type);if(!y)return;const d=valeurs(t,id);
   (y.champs||[]).filter(c=>c.type==="nombre").forEach(c=>{if(vide(d[c.id]))return;const v=+d[c.id];if(!Number.isFinite(v))return;
    const cat=(c.categorie||"").trim();if(cat)add(cats,cat.toLowerCase()+"|"+(c.unite||""),cat,c.unite||"",v);
    else if(c.qui==="remplit")add(autres,c.libelle.toLowerCase()+"|"+(c.unite||""),c.libelle,c.unite||"",v)})});

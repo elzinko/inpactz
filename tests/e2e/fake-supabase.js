@@ -61,13 +61,13 @@
       return {
         chauffeur: { id: c.id, nom: c.nom }, types: (db.types_intervention || []).map(({ id, nom, couleur, duree, archive, champs }) => ({ id, nom, couleur, duree, archive, champs: (champs || []).filter((c) => c.qui !== "bureau") })), entreprise: { nom: e.nom, depot: { adr: e.depot_adresse, lat: e.depot_lat, lon: e.depot_lon } },
         tournees: db.tournees.filter((t) => t.chauffeur_id === c.id && visible(t)).map((t) => ({
-          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace, depart: t.depart || "", type: t.type_id || null, parti_le: t.parti_le || null, rentre_le: t.rentre_le || null, km_depart: t.km_depart ?? null, km_retour: t.km_retour ?? null, motifs: t.motifs || {}, remarque: t.remarque || "",
+          id: t.id, date: t.date, statuts: t.statuts || {}, etape: t.etape || 0, trace: t.trace, depart: t.depart || "", type: t.type_id || null, parti_le: t.parti_le || null, rentre_le: t.rentre_le || null, km_depart: t.km_depart ?? null, km_retour: t.km_retour ?? null, motifs: t.motifs || {}, remarque: t.remarque || "", saisies: t.saisies || {},
           preuves: Object.fromEntries((db.preuves || []).filter((p) => p.tournee_id === t.id).map((p) => [p.arret, p.prise_le])),
           camion: (db.camions.find((k) => k.id === t.camion_id) || null) && { nom: db.camions.find((k) => k.id === t.camion_id).nom, descr: "", compteur: ((x) => x ? x.km_retour ?? x.km_depart : null)(db.tournees.filter((x) => x.camion_id === t.camion_id && (x.km_depart != null || x.km_retour != null)).sort((a, b) => String(b.rentre_le || b.parti_le).localeCompare(String(a.rentre_le || a.parti_le)))[0]) },
           equipiers: (t.equipiers || []).map((id) => (db.equipiers.find((q) => q.id === id) || {}).nom),
           dech: db.dechetteries.find((d) => d.id === t.dechetterie_id) || null,
           arrets: t.arrets.map((id) => db.fiches.find((f) => f.id === id)).filter(Boolean).map(({ notes, email, donnees, ...f }) => {
-            const y = (db.types_intervention || []).find((x) => x.id === f.type_id), ok = new Set(((y && y.champs) || []).filter((c) => c.qui !== "bureau").map((c) => c.id));
+            const y = (db.types_intervention || []).find((x) => x.id === f.type_id), ok = new Set(((y && y.champs) || []).filter((c) => c.qui === "voit").map((c) => c.id));
             return { ...f, donnees: Object.fromEntries(Object.entries(donnees || {}).filter(([k]) => ok.has(k))) }; }),
         })),
       };
@@ -94,11 +94,12 @@
       db.preuves.push({ id: "pr-" + Math.random().toString(36).slice(2), entreprise_id: "e-1", tournee_id: p_tournee, arret: p_arret, image: p_image, prise_le: p_prise || new Date().toISOString() });
       ecrire(db); return p_prise;
     },
-    chauffeur_donnees({ p_jeton, p_fiche, p_donnees }) {
+    chauffeur_donnees({ p_jeton, p_tournee, p_fiche, p_donnees }) {
       const db = lire(); if (!db.sessions.find((x) => x.j === p_jeton)) throw new Error("Session expirée");
-      const f = db.fiches.find((x) => x.id === p_fiche), y = (db.types_intervention || []).find((x) => x.id === f.type_id);
-      const ok = new Set(((y && y.champs) || []).filter((c) => c.qui === "remplit").map((c) => c.id));
-      f.donnees = { ...(f.donnees || {}), ...Object.fromEntries(Object.entries(p_donnees).filter(([k]) => ok.has(k))) }; ecrire(db); return f.donnees;
+      const t = db.tournees.find((x) => x.id === p_tournee), f = db.fiches.find((x) => x.id === p_fiche), y = (db.types_intervention || []).find((x) => x.id === (f.type_id || t.type_id));
+      const ok = new Set(((y && y.champs) || []).filter((c) => c.qui === "remplit").map((c) => c.id)); t.saisies = t.saisies || {};
+      t.saisies[p_fiche] = Object.fromEntries(Object.entries({ ...(t.saisies[p_fiche] || {}), ...Object.fromEntries(Object.entries(p_donnees).filter(([k]) => ok.has(k))) }).filter(([, v]) => v != null));
+      ecrire(db); return t.saisies[p_fiche];
     },
     chauffeur_pointer({ p_jeton, p_tournee, p_quoi, p_quand, p_compteur }) {
       const db = lire(); if (!db.sessions.find((x) => x.j === p_jeton)) throw new Error("Session expirée");

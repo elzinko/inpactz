@@ -47,7 +47,7 @@ function typePanel(){const y=S.form,neu=!TY(y.id),nf=F.filter(f=>f.type_id===y.i
  <div class="pf">${neu?"":`<button class="btn ghost" data-act="archType">${y.archive?"Réactiver":"Archiver"}</button>`}<span class="sp"></span><button class="btn" data-act="closePanel">Annuler</button><button class="btn pri" data-act="saveType">Enregistrer</button></div></aside>`}
 /* Champs du type : une ligne par champ (intitulé, nature, qui le remplit, choix possibles ou unité). */
 function editeurChamps(cs){const opt=(l,v)=>l.map(([k,t])=>`<option value="${k}" ${k===v?"selected":""}>${t}</option>`).join("");
- return `<div class="card"><div class="between"><h3>Champs de la fiche</h3><button class="btn sm" data-act="ycAdd">${I.plus}Ajouter un champ</button></div>
+ return `<div class="card"><div class="between"><h3>Champs de la fiche</h3><span class="row"><button class="btn sm" data-act="ycVol" title="Un champ en m³ par catégorie de déchets, rempli par le chauffeur à chaque passage">${I.plus}Volumes de déchets</button><button class="btn sm" data-act="ycAdd">${I.plus}Ajouter un champ</button></span></div>
  <p class="small muted">En plus du nom, de l'adresse, du téléphone, de l'e-mail et de la remarque, communs à toutes les fiches.</p>
  ${cs.length?`<ol class="champs">${cs.map((c,k)=>`<li><div class="grid2"><label class="f">Intitulé<input type="text" id="yc-lib-${k}" value="${esc(c.libelle)}" placeholder="ex. Volume estimé"></label>
   <label class="f">Nature<select id="yc-type-${k}" data-yc="${k}">${opt(TYPES_CHAMP,c.type)}</select></label></div>
@@ -69,6 +69,10 @@ async function actionActivites(a,el){
   case "newType":S.form={id:uid(),nom:"",descr:"",couleur:COULEURS[TYPES.length%COULEURS.length],duree:ARRET_MIN,archive:false,ordre:TYPES.length,champs:[]};S.panel="type";render();setTimeout(()=>$("#y-nom")?.focus(),0);return true;
   case "yCoul":lireType();S.form.couleur=el.dataset.c;render();return true;
   case "ycAdd":{lireType();const cs=S.form.champs=S.form.champs||[];cs.push({id:"c"+Math.random().toString(36).slice(2,8),libelle:"",type:"texte",qui:"bureau",options:[],unite:"",alias:""});render();setTimeout(()=>$(`#yc-lib-${cs.length-1}`)?.focus(),0);return true}
+  case "ycVol":{lireType();const cs=S.form.champs=S.form.champs||[],deja=new Set(cs.map(c=>(c.categorie||"").toLowerCase()).filter(Boolean));
+   const aj=categoriesDechets().filter(k=>!deja.has(k.toLowerCase()));
+   aj.forEach(k=>cs.push({id:"v"+Math.random().toString(36).slice(2,8),libelle:k,type:"nombre",qui:"remplit",options:[],unite:"m³",alias:"",categorie:k}));
+   toast(aj.length?`${aj.length} champ${aj.length>1?"s":""} de volume ajouté${aj.length>1?"s":""} : retirez ceux qui ne servent pas.`:"Toutes les catégories ont déjà leur champ.",4000);render();return true}
   case "ycDel":{lireType();S.form.champs.splice(+el.dataset.k,1);render();return true}
   case "ycMv":{lireType();const cs=S.form.champs,i=+el.dataset.k,j=i+(+el.dataset.n);if(j<0||j>=cs.length)return true;[cs[i],cs[j]]=[cs[j],cs[i]];render();return true}
   case "saveType":{lireType();const y=S.form;if(!y.nom){toast("Indiquez un nom.");return true}
@@ -88,9 +92,9 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-type]");if
 document.addEventListener("change",e=>{if(e.target.dataset.yc!=null&&S.panel==="type"){lireType();render()}});
 
 /* ---------- champs du type sur la fiche (bureau) ---------- */
-function carteChamps(f){const cs=champsDe(f.type_id);if(!cs.length)return"";const d=f.donnees||{};
- return `<div class="card" id="champs-fiche"><h3>${esc(TY(f.type_id).nom)}</h3><div class="grid2 champs-f">${cs.map(c=>`<div class="${c.type==="long"||c.type==="multiple"?"pleine":""}">${saisieChamp(c,d[c.id],"px-")}${c.qui==="remplit"?`<span class="small muted">Rempli par le chauffeur</span>`:c.qui==="voit"?`<span class="small muted">Montré au chauffeur</span>`:""}</div>`).join("")}</div></div>`}
-function lireChampsFiche(f){const cs=champsDe(f.type_id);if(!cs.length||!document.getElementById("champs-fiche"))return;const d={...(f.donnees||{})};
+function carteChamps(f){const tous=champsDe(f.type_id),cs=tous.filter(c=>c.qui!=="remplit"),nr=tous.length-cs.length;if(!tous.length)return"";const d=f.donnees||{};
+ return `<div class="card" id="champs-fiche"><h3>${esc(TY(f.type_id).nom)}</h3>${nr?`<p class="small muted">${nr} champ${nr>1?"s":""} rempli${nr>1?"s":""} par le chauffeur à chaque passage : voir l'historique des tournées.</p>`:""}<div class="grid2 champs-f">${cs.map(c=>`<div class="${c.type==="long"||c.type==="multiple"?"pleine":""}">${saisieChamp(c,d[c.id],"px-")}${c.qui==="voit"?`<span class="small muted">Montré au chauffeur</span>`:""}</div>`).join("")}</div></div>`}
+function lireChampsFiche(f){const cs=champsDe(f.type_id).filter(c=>c.qui!=="remplit");if(!cs.length||!document.getElementById("champs-fiche"))return;const d={...(f.donnees||{})};
  cs.forEach(c=>{const v=lireChamp(c,"px-");if(v===undefined)return;if(vide(v))delete d[c.id];else d[c.id]=v});f.donnees=d}
 
 /* ---------- photos de preuve (prises par le chauffeur) ---------- */
@@ -139,7 +143,7 @@ function bilanPeriode(p){const ts=toursPeriode(p),pr=new Set(ts.map(t=>t.id));
   [[r.ch,t.ch||"-",CHn(t.ch)],[r.cam,t.cam||"-",CAMn(t.cam)]].forEach(([o,k,n])=>{const l=ligne(o,k,n);l.tours++;l.ok+=ok.length;l.ko+=ko.length;l.sautes+=sa;l.km+=km_;l.min+=mn;if(tp.reel)l.reels++;if(kt.reel)l.kmReels++;l.co2+=km_*f});
   // Par type : celui de la fiche, sinon celui de la tournée. Les champs « nombre » sont additionnés sur les arrêts faits.
   t.ids.forEach(i=>{const g=G(i);if(!g)return;const y=TY(g.type_id)||TY(t.type),l=ligne(r.ty,y?y.id:"-",y?y.nom:"Sans type");
-   if(t.st[i]==="ok"){l.ok++;if(y)(y.champs||[]).filter(c=>c.type==="nombre").forEach(c=>{const v=+((g.donnees||{})[c.id]);if(Number.isFinite(v)&&(g.donnees||{})[c.id]!==""){const e=l.sommes[c.id]=l.sommes[c.id]||{lib:c.libelle,unite:c.unite||"",v:0};e.v+=v}})}
+   if(t.st[i]==="ok"){l.ok++;const dv=valeurs(t,i);if(y)(y.champs||[]).filter(c=>c.type==="nombre").forEach(c=>{const v=+dv[c.id];if(Number.isFinite(v)&&!vide(dv[c.id])){const e=l.sommes[c.id]=l.sommes[c.id]||{lib:c.libelle,unite:c.unite||"",v:0};e.v+=v}})}
    else if(t.st[i]==="ko")l.ko++;else if(t.st[i]==="saute")l.sautes++});
   new Set(t.ids.map(i=>{const g=G(i),y=g&&(TY(g.type_id)||TY(t.type));return y?y.id:"-"})).forEach(k=>{if(r.ty[k])r.ty[k].tours++})});
  return r}
@@ -161,7 +165,7 @@ function bilan(){const p=periodeBilan(),r=bilanPeriode(p),kg=x=>x>=1000?nb(x/100
   <div class="stat"><b>${nb(r.gain)} km</b><span>Économisés par l'ordre calculé${r.gainCo2?` · ${kg(r.gainCo2)} de CO2 évités`:""}</span></div>
   <div class="stat"><b>${r.photos}</b><span>Photos de preuve</span></div></div>
   <p class="small muted">Kilomètres économisés : écart entre l'ordre de saisie des clients et l'ordre calculé, à vol d'oiseau, enregistré à chaque calcul de tournée. Facteurs CO2 indicatifs : ${String(CO2_KM.leger).replace(".",",")} kg/km (utilitaire), ${String(CO2_KM.lourd).replace(".",",")} kg/km (porteur).</p></div>
-  ${tab("Par chauffeur",r.ch,true)}${tab("Par camion",r.cam,true)}${tab("Par type d'intervention",r.ty,false)}`
+  ${tab("Par chauffeur",r.ch,true)}${tab("Par camion",r.cam,true)}${tab("Par type d'intervention",r.ty,false)}${carteDechets(p)}`
  :`<div class="empty">Aucune tournée datée sur la période (${esc(p.court)}).</div>`}`}
 function bilanCsv(){const p=periodeBilan(),ts=toursPeriode(p).sort((a,b)=>a.date.localeCompare(b.date));
  const q=v=>{const x=String(v??"");return/[;"\n]/.test(x)?`"${x.replace(/"/g,'""')}"`:x},n=v=>String(Math.round(v*10)/10).replace(".",",");
@@ -225,7 +229,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
 const catsConnues=()=>[...new Set(TYPES.flatMap(y=>(y.champs||[]).map(c=>(c.categorie||"").trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,"fr"));
 function syntheseAdmin(){const t=T(S.synthId);if(!t)return `<div class="empty">Tournée introuvable.</div>`;
  const s=synthese(t),tp=tempsTournee(t),kt=kmTournee(t),y=TY(t.type),dh=t.dech&&D(t.dech),hm=iso=>iso?heureDe(iso):"—";
- const ligne=(id,j)=>{const g=G(id);if(!g)return"";const st=t.st[id],cs=g.isDech?[]:champsDe(g.type_id||t.type),d=g.donnees||{};
+ const ligne=(id,j)=>{const g=G(id);if(!g)return"";const st=t.st[id],cs=g.isDech?[]:champsDe(g.type_id||t.type),d=valeurs(t,id);
   const vals=cs.filter(c=>!vide(d[c.id])).map(c=>`<span class="nw">${esc(c.libelle)} : <b>${esc(valeurLisible(c,d[c.id]))}</b></span>`).join(" · ");
   return `<tr><td class="mono">${g.isDech?"Dé":j+1}</td><td><b>${esc(g.isDech?g.nom:fullName(g))}</b><br><span class="small muted">${esc(g.adr)}, ${esc(g.cp)} ${esc(g.ville)}</span></td>
    <td>${g.isDech?"Déchetterie":esc(TY(g.type_id)?.nom||y?.nom||"")}</td><td class="nw">${st?ST_LIB[st]:"Non traité"}${t.motifs[id]?`<br><span class="small">${esc(t.motifs[id])}</span>`:""}${preuveDe(t.id,id)?`<br><span class="small muted">Photo</span>`:""}</td><td class="small">${vals||'<span class="muted">—</span>'}</td></tr>`};
@@ -248,3 +252,46 @@ function syntheseAdmin(){const t=T(S.synthId);if(!t)return `<div class="empty">T
 // Suggestions de catégories dans l'éditeur de type.
 document.addEventListener("focusin",e=>{if(!/^yc-cat-/.test(e.target.id||""))return;let l=document.getElementById("cats-synth");if(!l){l=document.createElement("datalist");l.id="cats-synth";document.body.append(l)}
  l.innerHTML=[...new Set([...catsConnues(),"Incinérables","Non incinérables","Gravats et inertes","Végétaux","Métaux"])].map(c=>`<option value="${esc(c)}">`).join("")});
+
+/* ---------- saisies de chaque passage (historique par client) ---------- */
+const CATS_DEFAUT=["Incinérables","Non incinérables","Gravats et inertes","Végétaux","Métaux"];
+const categoriesDechets=()=>{const v=new Map();[...catsConnues(),...CATS_DEFAUT].forEach(k=>{if(!v.has(k.toLowerCase()))v.set(k.toLowerCase(),k)});return[...v.values()]};
+const champsRemplis=(t,id)=>{const g=G(id);return g&&!g.isDech?champsDe(g.type_id||t.type).filter(c=>c.qui==="remplit"):[]};
+/** Résumé des valeurs saisies sur place lors d'un passage. */
+function resumePassage(t,id){const cs=champsRemplis(t,id),d=(t.saisies||{})[id]||{},v=cs.filter(c=>!vide(d[c.id]));
+ return v.length?`<br><span class="small">${v.map(c=>`${esc(c.libelle)} : <b>${esc(valeurLisible(c,d[c.id]))}</b>`).join(" · ")}</span>`:""}
+const boutonSaisie=(t,id)=>champsRemplis(t,id).length&&partie(t)?`<button class="btn ghost sm" data-act="voirSaisie" data-t="${t.id}" data-a="${esc(id)}" title="Valeurs saisies sur place (volumes, paiement…)" aria-label="Saisies du passage">${I.doc}</button>`:"";
+function saisiePanel(){const t=T(S.form.t),id=S.form.a,g=G(id),cs=champsRemplis(t,id),d=(t.saisies||{})[id]||{};
+ return `<div class="scrim" data-act="closePanel"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Saisies du passage">
+ <div class="ph"><div class="grow"><h2>Saisies du passage</h2><span class="small muted">${esc(fullName(g))} · ${esc(tName(t))} · ${fdate(t.date)}</span></div><button class="btn ghost" data-act="closePanel" aria-label="Fermer">${I.x}</button></div>
+ <div class="pb"><p class="small muted">Remplies par le chauffeur sur place ; corrigez-les ici si besoin.</p><div class="grid2 champs-f">${cs.map(c=>`<div class="${c.type==="long"||c.type==="multiple"?"pleine":""}">${saisieChamp(c,d[c.id],"sx-")}</div>`).join("")}</div></div>
+ <div class="pf"><span class="grow"></span><button class="btn pri" data-act="saveSaisie">Enregistrer</button></div></aside>`}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b||!COMPTE)return;const a=b.dataset.act;
+ if(a==="voirSaisie"){S.form={t:b.dataset.t,a:b.dataset.a};S.panel="saisie";render()}
+ else if(a==="saveSaisie"&&S.panel==="saisie"){if(lectureSeule())return;const t=T(S.form.t),id=S.form.a,d={...((t.saisies||{})[id]||{})};
+  champsRemplis(t,id).forEach(c=>{const v=lireChamp(c,"sx-");if(v===undefined)return;if(vide(v))delete d[c.id];else d[c.id]=v});
+  await enr(async()=>{const {data,error}=await sb.from("tournees").select("saisies").eq("id",t.id);if(error)throw error;  // dernières saisies du chauffeur
+   const s={...((data&&data[0]&&data[0].saisies)||t.saisies||{}),[id]:d};const r=await sb.from("tournees").update({saisies:s}).eq("id",t.id);if(r.error)throw r.error;t.saisies=s;S.panel=null},"Saisies enregistrées")}});
+
+/* ---------- déchets par client et par commune (pour la déchetterie, le syndicat…) ---------- */
+function dechetsParClient(p){const cl={},com={},cats=new Map();
+ toursPeriode(p).forEach(t=>t.ids.forEach(id=>{if(t.st[id]!=="ok")return;const g=G(id);if(!g)return;const y=TY(g.type_id)||TY(t.type),d=valeurs(t,id);
+  const l=cl[id]=cl[id]||{nom:fullName(g),adr:g.adr,cp:g.cp,ville:g.ville||"",passages:0,v:{}};l.passages++;
+  const c=com[(g.ville||"").toLowerCase()]=com[(g.ville||"").toLowerCase()]||{ville:g.ville||"Sans commune",clients:new Set(),passages:0,v:{}};c.clients.add(id);c.passages++;
+  ((y&&y.champs)||[]).filter(x=>x.type==="nombre"&&(x.categorie||"").trim()&&!vide(d[x.id])).forEach(x=>{const v=+d[x.id];if(!Number.isFinite(v))return;
+   const k=x.categorie.trim().toLowerCase()+"|"+(x.unite||"");if(!cats.has(k))cats.set(k,{k,lib:x.categorie.trim(),unite:x.unite||""});l.v[k]=(l.v[k]||0)+v;c.v[k]=(c.v[k]||0)+v})}));
+ const ks=[...cats.values()].sort((a,b)=>a.lib.localeCompare(b.lib,"fr"));
+ return{cats:ks,clients:Object.values(cl).filter(l=>ks.some(k=>l.v[k.k])).sort((a,b)=>a.ville.localeCompare(b.ville,"fr")||a.nom.localeCompare(b.nom,"fr")),
+  communes:Object.values(com).filter(c=>ks.some(k=>c.v[k.k])).map(c=>({...c,clients:c.clients.size})).sort((a,b)=>a.ville.localeCompare(b.ville,"fr"))}}
+const n2=v=>String(Math.round(v*100)/100).replace(".",",");
+function carteDechets(p){const r=dechetsParClient(p);if(!r.cats.length)return"";const th=r.cats.map(k=>`<th class="nw">${esc(k.lib)}${k.unite?` (${esc(k.unite)})`:""}</th>`).join("");
+ const tot=k=>r.communes.reduce((s,c)=>s+(c.v[k.k]||0),0);
+ return `<div class="card"><div class="between"><h3>Déchets par commune</h3><button class="btn sm" data-act="dechetsCsv">${I.dl}Détail par client (CSV)</button></div>
+ <p class="small muted">Quantités saisies par le chauffeur à chaque passage fait, par catégorie de déchets. La moyenne par client sert de base « par habitant » (un client = un foyer).</p>
+ <div class="tblw"><table class="dt"><thead><tr><th>Commune</th><th>Clients</th><th>Passages</th>${th}</tr></thead><tbody>
+ ${r.communes.map(c=>`<tr style="cursor:default"><td><b>${esc(c.ville)}</b></td><td class="mono">${c.clients}</td><td class="mono">${c.passages}</td>${r.cats.map(k=>`<td class="mono nw">${c.v[k.k]?n2(c.v[k.k]):"—"}${c.v[k.k]?`<br><span class="small muted">${n2(c.v[k.k]/c.clients)} / client</span>`:""}</td>`).join("")}</tr>`).join("")}
+ <tr style="cursor:default"><td><b>Total</b></td><td class="mono">${r.clients.length}</td><td class="mono">${r.communes.reduce((s,c)=>s+c.passages,0)}</td>${r.cats.map(k=>`<td class="mono nw"><b>${n2(tot(k))}</b></td>`).join("")}</tr></tbody></table></div></div>`}
+function dechetsCsv(){const p=periodeBilan(),r=dechetsParClient(p),q=v=>{const x=String(v??"");return/[;"\n]/.test(x)?`"${x.replace(/"/g,'""')}"`:x};
+ const l=[["Client","Adresse","Code postal","Commune","Passages faits",...r.cats.map(k=>k.lib+(k.unite?` (${k.unite})`:""))],...r.clients.map(c=>[c.nom,c.adr,c.cp,c.ville,c.passages,...r.cats.map(k=>c.v[k.k]?n2(c.v[k.k]):"")])];
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+l.map(x=>x.map(q).join(";")).join("\r\n")],{type:"text/csv"}));a.download=`dechets-par-client-${p.cle}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+document.addEventListener("click",e=>{const b=e.target.closest('[data-act="dechetsCsv"]');if(b&&COMPTE)dechetsCsv()});
