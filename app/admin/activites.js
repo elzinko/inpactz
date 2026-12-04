@@ -165,7 +165,7 @@ function bilan(){const p=periodeBilan(),r=bilanPeriode(p),kg=x=>x>=1000?nb(x/100
   <div class="stat"><b>${nb(r.gain)} km</b><span>Économisés par l'ordre calculé${r.gainCo2?` · ${kg(r.gainCo2)} de CO2 évités`:""}</span></div>
   <div class="stat"><b>${r.photos}</b><span>Photos de preuve</span></div></div>
   <p class="small muted">Kilomètres économisés : écart entre l'ordre de saisie des clients et l'ordre calculé, à vol d'oiseau, enregistré à chaque calcul de tournée. Facteurs CO2 indicatifs : ${String(CO2_KM.leger).replace(".",",")} kg/km (utilitaire), ${String(CO2_KM.lourd).replace(".",",")} kg/km (porteur).</p></div>
-  ${tab("Par chauffeur",r.ch,true)}${tab("Par camion",r.cam,true)}${tab("Par type d'intervention",r.ty,false)}${carteDechets(p)}`
+  ${tab("Par chauffeur",r.ch,true)}${tab("Par camion",r.cam,true)}${tab("Par type d'intervention",r.ty,false)}${carteFiches(p)}`
  :`<div class="empty">Aucune tournée datée sur la période (${esc(p.court)}).</div>`}`}
 function bilanCsv(){const p=periodeBilan(),ts=toursPeriode(p).sort((a,b)=>a.date.localeCompare(b.date));
  const q=v=>{const x=String(v??"");return/[;"\n]/.test(x)?`"${x.replace(/"/g,'""')}"`:x},n=v=>String(Math.round(v*10)/10).replace(".",",");
@@ -273,25 +273,41 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-act]
   await enr(async()=>{const {data,error}=await sb.from("tournees").select("saisies").eq("id",t.id);if(error)throw error;  // dernières saisies du chauffeur
    const s={...((data&&data[0]&&data[0].saisies)||t.saisies||{}),[id]:d};const r=await sb.from("tournees").update({saisies:s}).eq("id",t.id);if(r.error)throw r.error;t.saisies=s;S.panel=null},"Saisies enregistrées")}});
 
-/* ---------- déchets par client et par commune (pour la déchetterie, le syndicat…) ---------- */
-function dechetsParClient(p){const cl={},com={},cats=new Map();
- toursPeriode(p).forEach(t=>t.ids.forEach(id=>{if(t.st[id]!=="ok")return;const g=G(id);if(!g)return;const y=TY(g.type_id)||TY(t.type),d=valeurs(t,id);
-  const l=cl[id]=cl[id]||{nom:fullName(g),adr:g.adr,cp:g.cp,ville:g.ville||"",passages:0,v:{}};l.passages++;
-  const c=com[(g.ville||"").toLowerCase()]=com[(g.ville||"").toLowerCase()]||{ville:g.ville||"Sans commune",clients:new Set(),passages:0,v:{}};c.clients.add(id);c.passages++;
-  ((y&&y.champs)||[]).filter(x=>x.type==="nombre"&&(x.categorie||"").trim()&&!vide(d[x.id])).forEach(x=>{const v=+d[x.id];if(!Number.isFinite(v))return;
-   const k=x.categorie.trim().toLowerCase()+"|"+(x.unite||"");if(!cats.has(k))cats.set(k,{k,lib:x.categorie.trim(),unite:x.unite||""});l.v[k]=(l.v[k]||0)+v;c.v[k]=(c.v[k]||0)+v})}));
- const ks=[...cats.values()].sort((a,b)=>a.lib.localeCompare(b.lib,"fr"));
- return{cats:ks,clients:Object.values(cl).filter(l=>ks.some(k=>l.v[k.k])).sort((a,b)=>a.ville.localeCompare(b.ville,"fr")||a.nom.localeCompare(b.nom,"fr")),
-  communes:Object.values(com).filter(c=>ks.some(k=>c.v[k.k])).map(c=>({...c,clients:c.clients.size})).sort((a,b)=>a.ville.localeCompare(b.ville,"fr"))}}
-const n2=v=>String(Math.round(v*100)/100).replace(".",",");
-function carteDechets(p){const r=dechetsParClient(p);if(!r.cats.length)return"";const th=r.cats.map(k=>`<th class="nw">${esc(k.lib)}${k.unite?` (${esc(k.unite)})`:""}</th>`).join("");
- const tot=k=>r.communes.reduce((s,c)=>s+(c.v[k.k]||0),0);
- return `<div class="card"><div class="between"><h3>Déchets par commune</h3><button class="btn sm" data-act="dechetsCsv">${I.dl}Détail par client (CSV)</button></div>
- <p class="small muted">Quantités saisies par le chauffeur à chaque passage fait, par catégorie de déchets. La moyenne par client sert de base « par habitant » (un client = un foyer).</p>
- <div class="tblw"><table class="dt"><thead><tr><th>Commune</th><th>Clients</th><th>Passages</th>${th}</tr></thead><tbody>
- ${r.communes.map(c=>`<tr style="cursor:default"><td><b>${esc(c.ville)}</b></td><td class="mono">${c.clients}</td><td class="mono">${c.passages}</td>${r.cats.map(k=>`<td class="mono nw">${c.v[k.k]?n2(c.v[k.k]):"—"}${c.v[k.k]?`<br><span class="small muted">${n2(c.v[k.k]/c.clients)} / client</span>`:""}</td>`).join("")}</tr>`).join("")}
- <tr style="cursor:default"><td><b>Total</b></td><td class="mono">${r.clients.length}</td><td class="mono">${r.communes.reduce((s,c)=>s+c.passages,0)}</td>${r.cats.map(k=>`<td class="mono nw"><b>${n2(tot(k))}</b></td>`).join("")}</tr></tbody></table></div></div>`}
-function dechetsCsv(){const p=periodeBilan(),r=dechetsParClient(p),q=v=>{const x=String(v??"");return/[;"\n]/.test(x)?`"${x.replace(/"/g,'""')}"`:x};
- const l=[["Client","Adresse","Code postal","Commune","Passages faits",...r.cats.map(k=>k.lib+(k.unite?` (${k.unite})`:""))],...r.clients.map(c=>[c.nom,c.adr,c.cp,c.ville,c.passages,...r.cats.map(k=>c.v[k.k]?n2(c.v[k.k]):"")])];
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+l.map(x=>x.map(q).join(";")).join("\r\n")],{type:"text/csv"}));a.download=`dechets-par-client-${p.cle}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-document.addEventListener("click",e=>{const b=e.target.closest('[data-act="dechetsCsv"]');if(b&&COMPTE)dechetsCsv()});
+/* ---------- fiches d'intervention : à renvoyer au donneur d'ordre (ex. syndicat de collecte) ----------
+   Une ligne (ou une page imprimée) par intervention de la période, avec tous les champs de son type :
+   ceux du bureau, ceux montrés au chauffeur, et ceux remplis sur place lors de ce passage. */
+function passagesPeriode(p,typeId){const l=[];
+ toursPeriode(p).filter(partie).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>t.ids.forEach(id=>{const g=G(id);if(!g||g.isDech)return;const y=TY(g.type_id)||TY(t.type);
+  if(typeId&&(!y||y.id!==typeId))return;l.push({t,id,g,y})}));return l}
+const typesPassages=p=>{const n={};passagesPeriode(p).forEach(x=>{if(x.y)n[x.y.id]=(n[x.y.id]||0)+1});return TYPES.filter(y=>n[y.id]).map(y=>({y,n:n[y.id]}))};
+const statutPassage=(t,id)=>t.st[id]?ST_LIB[t.st[id]]:"Non traité";
+function carteFiches(p){const ty=typesPassages(p);if(!ty.length)return"";if(!ty.some(x=>x.y.id===S.fiType))S.fiType=ty[0].y.id;const n=ty.find(x=>x.y.id===S.fiType).n;
+ return `<div class="card"><h3>Fiches d'intervention</h3>
+ <p class="small muted">Chaque intervention de la période avec tous les champs de son type, remplis au bureau et par l'équipe sur place : à renvoyer au donneur d'ordre.</p>
+ <div class="row"><label class="f" style="margin:0">Type<select id="fi-type">${ty.map(x=>`<option value="${x.y.id}" ${x.y.id===S.fiType?"selected":""}>${esc(x.y.nom)} (${x.n})</option>`).join("")}</select></label>
+ <button class="btn" data-act="fichesXlsx">${I.dl}Exporter (Excel)</button><button class="btn" data-act="fichesImp">${I.doc}Imprimer les ${n} fiche${n>1?"s":""}</button></div></div>`}
+function lignesFiches(p,typeId){const y=TY(typeId),cs=(y&&y.champs)||[];
+ const tete=["Date","Tournée","Chauffeur","Équipe","Camion","Statut","Motif","Nom","Prénom","Téléphone","E-mail","Adresse","Code postal","Commune",...cs.map(c=>c.libelle+(c.type==="nombre"&&c.unite?` (${c.unite})`:"")),"Photo de preuve","Remarque de l'équipe"];
+ const rows=passagesPeriode(p,typeId).map(({t,id,g})=>{const d=valeurs(t,id);
+  return[t.date,tName(t),CHn(t.ch),equipe(t).slice(1).join(", "),CAMn(t.cam),statutPassage(t,id),(t.motifs||{})[id]||"",g.nom,g.prenom,g.tel,g.email,g.adr,g.cp,g.ville,
+   ...cs.map(c=>vide(d[c.id])?"":c.type==="nombre"&&Number.isFinite(+d[c.id])?+d[c.id]:c.type==="case"?(d[c.id]?"Oui":"Non"):valeurLisible(c,d[c.id]).replace(new RegExp(" "+(c.unite||"\u0000")+"$"),"")),
+   preuveDe(t.id,id)?"Oui":"",t.remarque||""]});
+ return{y,tete,rows}}
+async function fichesXlsx(){const p=periodeBilan(),{y,tete,rows}=lignesFiches(p,S.fiType);if(!y)return;
+ await chargerScript("/vendor/xlsx/xlsx.full.min.js");const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([tete,...rows]);
+ ws["!cols"]=tete.map((h,k)=>({wch:Math.min(40,Math.max(10,h.length+2,...rows.map(r=>String(r[k]??"").length+1)))}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length,c:tete.length-1}})};
+ XLSX.utils.book_append_sheet(wb,ws,y.nom.replace(/[\[\]:*?/\\]/g," ").slice(0,31));
+ telecharger(`fiches-${y.nom.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/gi,"-").toLowerCase()}-${p.cle}.xlsx`,new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}))}
+function fichesImp(){const p=periodeBilan(),y=TY(S.fiType),l=y?passagesPeriode(p,y.id):[],cs=(y&&y.champs)||[];
+ const fiche=({t,id,g},k)=>{const d=valeurs(t,id);
+  return `<article class="synthese fiche-int"><header class="between"><div><p class="small muted" style="margin:0">${esc(COMPTE.entreprise.nom)}</p><h2>${esc(y.nom)}</h2><p style="margin:0">Fiche d'intervention n° ${k+1} · ${new Date(t.date+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</p></div><span class="chip ${stCl(t.st[id])}">${statutPassage(t,id)}</span></header>
+  <div class="sgrid"><div><h3>Client</h3><p><b>${esc(fullName(g))}</b><br>${esc(g.adr)}<br>${esc(g.cp)} ${esc(g.ville)}${g.tel?`<br>${esc(g.tel)}`:""}${g.email?`<br>${esc(g.email)}`:""}</p></div>
+   <div><h3>Intervention</h3><p>Équipe : ${equipe(t).map(esc).join(", ")}<br>Camion : ${esc(CAMn(t.cam))}${(t.motifs||{})[id]?`<br>Motif : ${esc(t.motifs[id])}`:""}${preuveDe(t.id,id)?"<br>Photo de preuve prise":""}</p></div></div>
+  <table class="dt syn"><tbody>${cs.map(c=>`<tr><th>${esc(c.libelle)}</th><td>${vide(d[c.id])?"":esc(valeurLisible(c,d[c.id]))}</td></tr>`).join("")}</tbody></table>
+  ${t.remarque?`<p class="small"><b>Remarque de l'équipe (tournée) :</b> ${esc(t.remarque)}</p>`:""}</article>`};
+ return `<div class="row noprint" style="justify-content:space-between"><button class="btn ghost sm" style="padding-left:2px" data-nav="bilan">← Bilan</button><span class="small muted">${l.length} fiche${l.length>1?"s":""} · ${esc(p.court)}</span><button class="btn pri" data-act="imprimer">${I.dl}Imprimer ou enregistrer en PDF</button></div>
+ ${l.length?l.map(fiche).join(""):`<div class="empty">Aucune intervention sur la période.</div>`}`}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||!COMPTE)return;const a=b.dataset.act;
+ if(a==="fichesXlsx")fichesXlsx().catch(err=>toast(messageErreur(err)));
+ else if(a==="fichesImp"){S.view="fichesImp";render();scrollTo({top:0})}});
+document.addEventListener("change",e=>{if(e.target.id==="fi-type"){S.fiType=e.target.value;render()}});

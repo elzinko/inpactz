@@ -167,4 +167,4 @@ Le compteur proposé au départ est le dernier relevé du camion ; un relevé pl
 ### Saisies par passage et déchets par client (migration 0013)
 
 Les champs « remplit » (volumes, paiement…) sont gardés dans la tournée (`tournees.saisies` : `{fiche: {champ: valeur}}`), plus sur la fiche : chaque passage garde ses valeurs, visibles dans l'historique de la fiche et corrigeables au bureau (bouton des saisies sur chaque étape d'une tournée envoyée). La fiche ne garde que les champs du bureau et ceux montrés au chauffeur.
-« Volumes de déchets » dans l'éditeur de type ajoute un champ m³ par catégorie. Le Bilan donne les déchets par commune (total et moyenne par client) et un export CSV par client, pour la déchetterie ou le syndicat de collecte.
+« Volumes de déchets » dans l'éditeur de type ajoute un champ m³ par catégorie. Le Bilan liste les fiches d'intervention de la période, par type : export Excel avec en-têtes (une ligne par intervention : date, équipe, client, chaque champ du type, statut, photo, remarque) et version imprimable (une page par fiche, PDF possible), pour les renvoyer au syndicat de collecte.

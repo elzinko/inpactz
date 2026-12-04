@@ -366,9 +366,14 @@ const erreurs = [];
   await clic('.side [data-nav="bilan"]'); await page.waitForSelector(".bstats"); await shot("09-bilan");
   const bt = await page.textContent("#main");
   if (!/Photos de preuve/.test(bt) || !/Enlevé : 2,5 m³/.test(bt) || !/CO2 émis/.test(bt)) erreurs.push("bilan : " + bt.replace(/\s+/g, " ").slice(0, 400));
-  if (!/Déchets par commune/.test(bt) || !/Incinérables/.test(bt)) erreurs.push("bilan : déchets par commune absents");
-  { const dl2 = page.waitForEvent("download"); await clic('[data-act="dechetsCsv"]'); const f2 = await dl2; const p2 = path.join(SORTIE, "dechets.csv"); await f2.saveAs(p2);
-    const c2 = fs.readFileSync(p2, "utf8"); if (!/Incinérables/.test(c2) || !/2,5/.test(c2)) erreurs.push("CSV déchets par client : " + c2.slice(0, 200)); }
+  if (!/Fiches d.intervention/.test(bt) || /Déchets par commune/.test(bt)) erreurs.push("bilan : fiches d'intervention absentes");
+  { const dl2 = page.waitForEvent("download"); await clic('[data-act="fichesXlsx"]'); const f2 = await dl2; const p2 = path.join(SORTIE, "fiches.xlsx"); await f2.saveAs(p2);
+    const wb2 = XLSX.read(fs.readFileSync(p2)); const l2 = XLSX.utils.sheet_to_json(wb2.Sheets[wb2.SheetNames[0]], { header: 1 });
+    const tete = (l2[0] || []).join("|");
+    if (!/^Date\|Tournée\|Chauffeur/.test(tete) || !/Commune/.test(tete) || !/m³/.test(tete) || !l2.slice(1).some((r) => r.includes(2.5))) erreurs.push("export Excel des fiches : " + JSON.stringify(l2.slice(0, 3)).slice(0, 600)); }
+  await clic('[data-act="fichesImp"]'); await page.waitForSelector(".fiche-int"); await shot("09b-fiches-intervention");
+  { const fi = await page.textContent("#main"); if (!/2,5/.test(fi)) erreurs.push("fiches imprimables : " + fi.replace(/\s+/g, " ").slice(0, 400)); }
+  await clic('.side [data-nav="bilan"]'); await page.waitForSelector(".bstats");
   if (!/temps réel/.test(bt) || !/Par chauffeur/.test(bt)) erreurs.push("bilan : temps réel absent : " + bt.replace(/\s+/g, " ").slice(0, 600));
   const tr = await page.evaluate(() => { const t = TOURS.find((x) => x.rentre); return t && tempsTournee(t); });
   if (!tr || !tr.reel || tr.min !== 205) erreurs.push("temps réel de la tournée : " + JSON.stringify(tr));

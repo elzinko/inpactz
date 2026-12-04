@@ -9,11 +9,11 @@ const upcoming=t=>statut(t)[0]!=="Terminée";
 
 function render(){
  if(!COMPTE){$("#main").innerHTML=accueil();$("#layer").innerHTML="";$("#sideNav").innerHTML=$("#tabNav").innerHTML="";return}
- const cur=S.view==="tedit"?(S.back||"tournees"):S.view==="synthese"?"tournees":S.view==="import"?"fiches":S.view;
+ const cur=S.view==="tedit"?(S.back||"tournees"):S.view==="synthese"?"tournees":S.view==="fichesImp"?"bilan":S.view==="import"?"fiches":S.view;
  const nav=NAV.map(([k,l,ic])=>`<button data-nav="${k}" ${cur===k?'aria-current="page"':''}>${ic}${l}</button>`).join("");
  $("#sideNav").innerHTML=nav;$("#tabNav").innerHTML=nav;
  $("#entNom").textContent=$("#entNom2").textContent=COMPTE.entreprise.nom;
- $("#main").innerHTML=bandeau()+({planning,fiches,tournees,tedit,chauffeurs,dech:dechView,import:importer,compte,bilan,synthese:syntheseAdmin})[S.view]();
+ $("#main").innerHTML=bandeau()+({planning,fiches,tournees,tedit,chauffeurs,dech:dechView,import:importer,compte,bilan,synthese:syntheseAdmin,fichesImp})[S.view]();
  $("#layer").innerHTML=S.panel?panel():"";
  const clair=S.panel==="dech"&&S.view==="dech";document.body.dataset.panel=S.panel?(clair?"clair":"1"):"";
  monterCartes();monterCarteOsm();

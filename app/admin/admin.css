@@ -188,3 +188,4 @@ body.glisse-en-cours{user-select:none;cursor:grabbing}
  body{background:#fff}.side,.tabs,.mtop,.noprint,#layer,.bandeau{display:none!important}.shell{display:block}main{padding:0!important;max-width:none!important}
  .synthese{border:0;padding:0}.synthese .dt tr{break-inside:avoid}.chip{border:1px solid #999}
 }
+.fiche-int{margin-bottom:14px}@media print{.fiche-int{break-after:page;margin:0}.fiche-int:last-child{break-after:auto}}
